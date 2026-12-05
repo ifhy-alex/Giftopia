@@ -1,18 +1,18 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { loginSchema } from '../../lib/validation.ts';
+import { loginSchema } from '../../lib/validation.js';
 import {
   clearAdminSessionCookie,
   createAdminSessionToken,
   setAdminSessionCookie,
   verifyAdminPassword,
-} from '../_lib/auth.ts';
+} from '../_lib/auth.js';
 import {
   enforceSameOriginCors,
   getClientIp,
   getRequestBody,
   handleApiError,
-} from '../_lib/http.ts';
-import { checkLoginRateLimit, resetLoginRateLimit } from '../_lib/rate-limit.ts';
+} from '../_lib/http.js';
+import { checkLoginRateLimit, resetLoginRateLimit } from '../_lib/rate-limit.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (!enforceSameOriginCors(req, res, ['POST', 'DELETE', 'OPTIONS'])) {

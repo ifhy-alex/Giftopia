@@ -1,12 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { updateSettingsSchema } from '../../lib/validation.ts';
+import { updateSettingsSchema } from '../../lib/validation.js';
 import {
   enforceSameOriginCors,
   getRequestBody,
   handleApiError,
   requireAdmin,
-} from '../_lib/http.ts';
-import { getSupabaseAdmin } from '../_lib/supabase.ts';
+} from '../_lib/http.js';
+import { getSupabaseAdmin } from '../_lib/supabase.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (!enforceSameOriginCors(req, res, ['PUT', 'OPTIONS'])) {

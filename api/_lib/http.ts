@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { ZodError } from 'zod';
-import { isAdminAuthenticated } from './auth.ts';
+import { isAdminAuthenticated } from './auth.js';
 
 function normalizeOrigin(origin: string): string {
   return origin.replace(/\/+$/, '').toLowerCase();

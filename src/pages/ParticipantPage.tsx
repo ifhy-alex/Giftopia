@@ -11,11 +11,11 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
-import { api, ApiError } from '../api/client.ts';
-import { ThemeToggle } from '../components/ThemeToggle.tsx';
-import type { MeResponse } from '../types.ts';
-import { formatBudgetRange, formatDateTimeEs } from '../../lib/format.ts';
-import { MAX_WISH_LENGTH } from '../../lib/validation.ts';
+import { api, ApiError } from '../api/client';
+import { ThemeToggle } from '../components/ThemeToggle';
+import type { MeResponse } from '../types';
+import { formatBudgetRange, formatDateTimeEs } from '../../lib/format';
+import { MAX_WISH_LENGTH } from '../../lib/validation';
 
 export function ParticipantPage() {
   const { token } = useParams<{ token: string }>();

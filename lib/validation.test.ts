@@ -5,7 +5,7 @@ import {
   parseParticipantNames,
   updateSettingsSchema,
   updateWishSchema,
-} from './validation.ts';
+} from './validation.js';
 
 describe('validation schemas', () => {
   it('parsea nombres separados por comas y saltos de línea sin duplicados', () => {

@@ -3,14 +3,14 @@ import {
   addExclusionsSchema,
   deleteExclusionSchema,
   parseParticipantNames,
-} from '../../lib/validation.ts';
+} from '../../lib/validation.js';
 import {
   enforceSameOriginCors,
   getRequestBody,
   handleApiError,
   requireAdmin,
-} from '../_lib/http.ts';
-import { getSupabaseAdmin, invalidateDrawIfActive } from '../_lib/supabase.ts';
+} from '../_lib/http.js';
+import { getSupabaseAdmin, invalidateDrawIfActive } from '../_lib/supabase.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (!enforceSameOriginCors(req, res, ['POST', 'DELETE', 'OPTIONS'])) {

@@ -20,11 +20,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { api, ApiError } from '../api/client.ts';
-import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
-import { ThemeToggle } from '../components/ThemeToggle.tsx';
-import type { AdminState } from '../types.ts';
-import { formatBudgetRange, formatDateTimeEs } from '../../lib/format.ts';
+import { api, ApiError } from '../api/client';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ThemeToggle } from '../components/ThemeToggle';
+import type { AdminState } from '../types';
+import { formatBudgetRange, formatDateTimeEs } from '../../lib/format';
 
 interface DisplayExclusion {
   key: string;
@@ -99,10 +99,15 @@ export function AdminPage() {
         setAuthStatus('unauthenticated');
         setState(null);
       } else {
-        setBanner({
-          type: 'error',
-          text: err instanceof ApiError ? err.message : 'No se pudo cargar el panel.',
+        const msg = err instanceof ApiError ? err.message : 'No se pudo conectar con el servidor.';
+        setAuthStatus((prev) => {
+          if (prev === 'checking') {
+            setLoginError(msg);
+            return 'unauthenticated';
+          }
+          return prev;
         });
+        setBanner({ type: 'error', text: msg });
       }
     }
   }, []);

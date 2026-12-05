@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Gift, Lock, ShieldCheck, Sparkles } from 'lucide-react';
-import { ThemeToggle } from '../components/ThemeToggle.tsx';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 export function HomePage() {
   return (

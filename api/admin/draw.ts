@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { ImpossibleDrawError, runSecretSantaDraw } from '../../lib/draw.ts';
-import { enforceSameOriginCors, handleApiError, requireAdmin } from '../_lib/http.ts';
-import { getSupabaseAdmin } from '../_lib/supabase.ts';
+import { ImpossibleDrawError, runSecretSantaDraw } from '../../lib/draw.js';
+import { enforceSameOriginCors, handleApiError, requireAdmin } from '../_lib/http.js';
+import { getSupabaseAdmin } from '../_lib/supabase.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (!enforceSameOriginCors(req, res, ['POST', 'OPTIONS'])) {

@@ -1,7 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AdminPage } from './pages/AdminPage.tsx';
-import { HomePage } from './pages/HomePage.tsx';
-import { ParticipantPage } from './pages/ParticipantPage.tsx';
+import { AdminPage } from './pages/AdminPage';
+import { HomePage } from './pages/HomePage';
+import { ParticipantPage } from './pages/ParticipantPage';
 
 export function App() {
   return (

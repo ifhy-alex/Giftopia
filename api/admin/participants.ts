@@ -1,13 +1,13 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { addParticipantsSchema, deleteParticipantSchema } from '../../lib/validation.ts';
-import { generateParticipantToken } from '../_lib/auth.ts';
+import { addParticipantsSchema, deleteParticipantSchema } from '../../lib/validation.js';
+import { generateParticipantToken } from '../_lib/auth.js';
 import {
   enforceSameOriginCors,
   getRequestBody,
   handleApiError,
   requireAdmin,
-} from '../_lib/http.ts';
-import { getSupabaseAdmin, invalidateDrawIfActive } from '../_lib/supabase.ts';
+} from '../_lib/http.js';
+import { getSupabaseAdmin, invalidateDrawIfActive } from '../_lib/supabase.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (!enforceSameOriginCors(req, res, ['POST', 'DELETE', 'OPTIONS'])) {

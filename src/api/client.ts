@@ -1,4 +1,4 @@
-import type { AdminSettings, AdminState, MeResponse } from '../types.ts';
+import type { AdminSettings, AdminState, MeResponse } from '../types';
 
 export class ApiError extends Error {
   status: number;

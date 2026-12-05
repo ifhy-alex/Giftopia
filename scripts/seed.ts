@@ -5,7 +5,7 @@ import {
   SEED_BUDGET,
   SEED_PARTICIPANTS,
   buildSeedExclusions,
-} from '../lib/seed-data.ts';
+} from '../lib/seed-data.js';
 
 function generateToken(): string {
   return crypto.randomBytes(16).toString('base64url');

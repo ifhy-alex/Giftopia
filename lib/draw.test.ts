@@ -4,8 +4,8 @@ import {
   runSecretSantaDraw,
   validateDrawAssignments,
   type ExclusionRule,
-} from './draw.ts';
-import { SEED_PARTICIPANTS, buildSeedExclusions } from './seed-data.ts';
+} from './draw.js';
+import { SEED_PARTICIPANTS, buildSeedExclusions } from './seed-data.js';
 
 describe('runSecretSantaDraw', () => {
   it('genera 1000 sorteos válidos con los datos del seed (17 participantes y grupos de exclusión)', () => {
