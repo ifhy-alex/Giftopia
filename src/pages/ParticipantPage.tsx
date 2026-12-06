@@ -230,7 +230,7 @@ export function ParticipantView({
     if (!data.recoveryCode) return '#';
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const link = `${origin}/r/${data.id}#${data.recoveryCode}`;
-    const msg = `🎄 Christmas Mystery — Mi código secreto de recuperación (${data.name}): ${data.recoveryCode}\nEnlace directo: ${link}`;
+    const msg = `🎁 Giftopia — Mi código secreto de recuperación (${data.name}): ${data.recoveryCode}\nEnlace directo: ${link}`;
     return `https://wa.me/?text=${encodeURIComponent(msg)}`;
   };
 
@@ -273,7 +273,7 @@ export function ParticipantView({
 
       {/* Saludo y fecha del intercambio */}
       <section className="animate-rise">
-        <p className="label text-tomato">Tu rincón privado en Christmas Mystery</p>
+        <p className="label text-tomato">Tu rincón privado en Giftopia</p>
         <h1 className="mt-2 text-5xl font-extrabold leading-[0.94] tracking-tight sm:text-6xl">
           Hola, <span className="mark break-words">{data.name}</span>
         </h1>

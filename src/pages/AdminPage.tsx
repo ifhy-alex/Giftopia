@@ -24,6 +24,7 @@ import {
   LogOut,
   MessageCircle,
   Plus,
+  RotateCcw,
   Search,
   Trees,
   Unlock,
@@ -354,7 +355,7 @@ export function AdminPage() {
           state.settings.currency,
         )
       : '';
-    const msg = `🎄 ¡Bienvenidos a nuestro Christmas Mystery (Amigo Secreto familiar)! Presupuesto: ${budget}.\n\nEntra al árbol familiar, toca tu nombre para bloquearlo y escribe el regalo que deseas:\n${universalUrl}`;
+    const msg = `🎁 ¡Bienvenidos a nuestro Giftopia (Amigo Secreto familiar)! Presupuesto: ${budget}.\n\nEntra al enlace familiar, toca tu nombre para bloquearlo y escribe el regalo que deseas:\n${universalUrl}`;
     return `https://wa.me/?text=${encodeURIComponent(msg)}`;
   };
 
@@ -620,6 +621,31 @@ export function AdminPage() {
         'El sorteo oficial solo se realiza UNA única vez y después quedará bloqueado para que nadie cambie por accidente a quién le tocó quién. ¿Confirmas que todos los participantes y exclusiones están listos?',
       confirmLabel: 'Sí, hacer el sorteo oficial',
       action: executeDraw,
+    });
+  };
+
+  const handleResetAllClick = () => {
+    setConfirmState({
+      title: '¿Reiniciar sorteo y personas bloqueadas?',
+      description:
+        'Esto borrará el sorteo actual y liberará TODOS los nombres bloqueados (cerrando las sesiones actuales para empezar de cero). La lista de participantes, familias, deseos y exclusiones se conservan.',
+      confirmLabel: 'Sí, reiniciar sorteo y bloqueos',
+      action: async () => {
+        setBanner(null);
+        try {
+          await api.resetAll();
+          await loadAdminState();
+          setBanner({
+            type: 'warning',
+            text: 'Sorteo reiniciado y todas las personas quedaron libres nuevamente.',
+          });
+        } catch (err) {
+          setBanner({
+            type: 'error',
+            text: err instanceof ApiError ? err.message : 'No se pudo reiniciar.',
+          });
+        }
+      },
     });
   };
 
@@ -1501,6 +1527,15 @@ export function AdminPage() {
                   )}
                 </button>
               )}
+              <button
+                type="button"
+                disabled={!hasDraw && claims.length === 0}
+                onClick={handleResetAllClick}
+                className="btn btn-card btn-sm mt-3 w-full text-tomato"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reiniciar sorteo y personas bloqueadas
+              </button>
             </Panel>
           </div>
         </div>
@@ -1523,7 +1558,7 @@ export function AdminPage() {
                 {participants.some((p) => !p.hasWish) && (
                   <a
                     href={`https://wa.me/?text=${encodeURIComponent(
-                      `🎄 ¡Recordatorio familiar de Christmas Mystery! Aún faltan por anotar su regalo deseado: ${participants
+                      `🎁 ¡Recordatorio familiar de Giftopia! Aún faltan por anotar su regalo deseado: ${participants
                         .filter((p) => !p.hasWish)
                         .map((p) => p.name)
                         .join(', ')}.\n\nEntren aquí para ayudarle a su amigo secreto:\n${universalUrl}`,
@@ -1683,7 +1718,7 @@ export function AdminPage() {
               </button>
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(
-                  `Hola ${regeneratedModal.participantName} 🎄 Aquí tienes tu nuevo código de recuperación de Christmas Mystery: ${regeneratedModal.recoveryCode}\nEnlace directo: ${universalUrl.replace(/\/$/, '')}/r/${regeneratedModal.participantId}#${regeneratedModal.recoveryCode}`,
+                  `Hola ${regeneratedModal.participantName} 🎁 Aquí tienes tu nuevo código de recuperación de Giftopia: ${regeneratedModal.recoveryCode}\nEnlace directo: ${universalUrl.replace(/\/$/, '')}/r/${regeneratedModal.participantId}#${regeneratedModal.recoveryCode}`,
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"

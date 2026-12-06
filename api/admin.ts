@@ -610,6 +610,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
+    // 11. POST /api/admin/reset -> reinicia el sorteo y desbloquea todas las personas reclamadas
+    if (route === 'reset' && req.method === 'POST') {
+      const { data: allParticipants } = await supabase.from('participants').select('id');
+
+      // 1. Limpiar asignaciones y drawn_at
+      await invalidateDrawIfActive(supabase);
+      await supabase.from('settings').update({ drawn_at: null }).eq('id', 1);
+
+      // 2. Borrar todos los reclamos (desbloquear nombres) e intentos de recuperación
+      const { error: claimsDelErr } = await supabase
+        .from('claims')
+        .delete()
+        .neq('participant_id', '00000000-0000-0000-0000-000000000000');
+      if (claimsDelErr) throw new Error(claimsDelErr.message);
+
+      await supabase.from('recovery_attempts').delete().gte('id', 0);
+
+      // 3. Limpiar el estado privado (sobres abiertos y códigos previos) de cada integrante
+      await Promise.all(
+        (allParticipants ?? []).map((p) =>
+          clearParticipantPrivateState(supabase, p.id).catch(() => {}),
+        ),
+      );
+
+      res.status(200).json({ ok: true });
+      return;
+    }
+
     res.status(404).json({ error: 'Ruta de administración no encontrada.' });
   } catch (err) {
     if (err instanceof ImpossibleDrawError) {

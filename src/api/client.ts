@@ -231,4 +231,10 @@ export const api = {
       method: 'POST',
     });
   },
+
+  resetAll() {
+    return requestJson<{ ok: boolean }>('/api/admin/reset', {
+      method: 'POST',
+    });
+  },
 };

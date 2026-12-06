@@ -141,12 +141,12 @@ export function HomePage() {
       issuedCodeModal.participantId,
       issuedCodeModal.recoveryCode,
     );
-    const message = `🎄 Christmas Mystery — Mi código privado de recuperación (${issuedCodeModal.participantName}): ${issuedCodeModal.recoveryCode}\nEnlace directo: ${link}`;
+    const message = `🎁 Giftopia — Mi código privado de recuperación (${issuedCodeModal.participantName}): ${issuedCodeModal.recoveryCode}\nEnlace directo: ${link}`;
 
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: 'Mi código Christmas Mystery',
+          title: 'Mi código Giftopia',
           text: message,
         });
         return;
@@ -220,7 +220,7 @@ export function HomePage() {
           <Marquee
             className="-rotate-[0.6deg] scale-[1.02] border-y-2 border-ink bg-[#2F855A] py-2 text-white"
             items={[
-              'Christmas Mystery',
+              'Giftopia',
               'Un solo enlace familiar',
               'Toca tu nombre',
               'Guarda tu código',

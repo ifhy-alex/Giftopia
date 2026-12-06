@@ -24,7 +24,7 @@ async function main(): Promise<void> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  console.log('Iniciando seed idempotente de Christmas Mystery...');
+  console.log('Iniciando seed idempotente de Giftopia...');
 
   // 1. Insertar participantes faltantes sin sobrescribir deseos ni reclamos existentes
   const { data: existingParticipants, error: fetchError } = await supabase
@@ -174,7 +174,7 @@ async function main(): Promise<void> {
   const currentEvent = await getEventMetadata(supabase);
   await saveEventMetadata(supabase, currentEvent);
   console.log(`Bucket privado y fecha del intercambio (${currentEvent.eventDate}) listos.`);
-  console.log('Seed de Christmas Mystery completado con éxito.');
+  console.log('Seed de Giftopia completado con éxito.');
 }
 
 main().catch((err: unknown) => {

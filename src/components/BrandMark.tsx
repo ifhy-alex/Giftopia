@@ -45,11 +45,11 @@ export function BrandMark({ subtitle, to = '/' }: BrandMarkProps) {
 
       <span className="leading-none">
         <span className="flex flex-wrap items-center gap-2">
-          <span className="font-display text-xl font-extrabold tracking-tight sm:text-2xl">
-            Christmas Mystery
+          <span className="font-display text-2xl font-extrabold lowercase tracking-tight">
+            giftopia
           </span>
           <span className="hidden -rotate-2 rounded-md border-2 border-ink bg-mustard px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-coal shadow-brut-sm sm:inline-block">
-            familia
+            amigo secreto
           </span>
         </span>
         {subtitle && (

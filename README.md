@@ -1,4 +1,4 @@
-# 🎄 Christmas Mystery — Amigo Secreto Familiar
+# 🎁 Giftopia — Amigo Secreto Familiar
 
 Aplicación web de **Amigo Secreto familiar** con **un único enlace universal**, árbol genealógico interactivo en SVG, reclamo atómico de identidad con código de recuperación, actualización automática cada 30 segundos y privacidad total (**ni siquiera el organizador puede ver los resultados del sorteo**).
 
