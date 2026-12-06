@@ -7,7 +7,7 @@ import {
 import { buildStructuredFamilyTree } from './tree-layout.js';
 
 describe('buildStructuredFamilyTree', () => {
-  it('estructura correctamente a las 17 personas del seed con las 5 ramas en orden exacto', () => {
+  it('estructura correctamente a las 17 personas en sus núcleos familiares en orden exacto', () => {
     const participants = SEED_PARTICIPANTS.map((name, i) => ({
       id: `id-${i}`,
       name,
@@ -30,10 +30,10 @@ describe('buildStructuredFamilyTree', () => {
     const tree = buildStructuredFamilyTree(participants, relationships, couples);
 
     expect(tree.roots.matriarch?.name).toBe('Elida');
-    expect(tree.roots.stepPartner?.name).toBe('Álvaro');
+    expect(tree.roots.partner?.name).toBe('Álvaro');
     expect(tree.unlinked).toHaveLength(0);
 
-    // Hijas de Elida en orden exacto de mayor a menor (izquierda a derecha)
+    // Hijas de Elida en orden exacto de mayor a menor
     expect(tree.branches.map((b) => b.primaryMember.name)).toEqual([
       'Kattia',
       'Ericka',
@@ -42,10 +42,6 @@ describe('buildStructuredFamilyTree', () => {
       'Natalie',
     ]);
 
-    // Conexión simbólica punteada desde Álvaro a las 5 hijas
-    expect(tree.branches.every((b) => b.hasStepLinkFromRoot)).toBe(true);
-
-    // Parejas e hijos de cada rama
     expect(tree.branches[0]?.partner).toBeNull();
     expect(tree.branches[0]?.children.map((c) => c.name)).toEqual(['Alexander']);
 

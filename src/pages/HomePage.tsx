@@ -187,11 +187,11 @@ export function HomePage() {
             Enlace familiar único · Navidad sin spoilers
           </p>
           <h1 className="mt-2 animate-rise font-display text-5xl font-extrabold leading-[0.92] tracking-tight [animation-delay:70ms] sm:text-6xl">
-            ¿Quién eres en el <span className="mark">árbol</span>?
+            Elige tu <span className="mark">nombre</span>
           </h1>
           <p className="mt-4 max-w-2xl animate-rise text-base font-medium leading-relaxed text-ink/80 [animation-delay:140ms] sm:text-lg">
-            Toca tu nombre en el árbol familiar y confírmalo. Quedará bloqueado con candado solo
-            para este navegador y recibirás tu código secreto de recuperación.
+            Busca tu familia abajo, toca tu nombre y confírmalo. Quedará bloqueado con candado solo
+            para ti y recibirás tu código secreto de recuperación.
           </p>
 
           {data && (

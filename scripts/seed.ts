@@ -82,7 +82,9 @@ async function main(): Promise<void> {
   }
   console.log(`Parejas sincronizadas: ${coupleRows.length}.`);
 
-  // 4. Sincronizar relaciones del árbol genealógico (relationships)
+  // 4. Limpiar conexiones simbólicas ('step') antiguas y sincronizar relaciones directas
+  await supabase.from('relationships').delete().eq('kind', 'step');
+
   const relationshipRows = SEED_RELATIONSHIPS.map(({ parentName, childName, kind, sortOrder }) => {
     const parentId = idByName.get(parentName);
     const childId = idByName.get(childName);

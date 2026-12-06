@@ -148,7 +148,6 @@ export function AdminPage() {
   const [treeTab, setTreeTab] = useState<'rel' | 'couple'>('rel');
   const [relParentId, setRelParentId] = useState('');
   const [relChildId, setRelChildId] = useState('');
-  const [relKind, setRelKind] = useState<'parent' | 'step'>('parent');
   const [relOrder, setRelOrder] = useState('1');
   const [coupleAId, setCoupleAId] = useState('');
   const [coupleBId, setCoupleBId] = useState('');
@@ -420,7 +419,7 @@ export function AdminPage() {
     setSavingTreeEdge(true);
     setBanner(null);
     try {
-      await api.addRelationship(relParentId, relChildId, relKind, Number(relOrder) || 0);
+      await api.addRelationship(relParentId, relChildId, 'parent', Number(relOrder) || 0);
       setRelChildId('');
       await loadAdminState();
       setBanner({ type: 'success', text: 'Relación del árbol guardada.' });
@@ -990,7 +989,7 @@ export function AdminPage() {
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     <div>
                       <label htmlFor="rel-parent" className="label">
-                        Mamá / Papá / Padrastro
+                        Mamá / Papá
                       </label>
                       <select
                         id="rel-parent"
@@ -1028,35 +1027,19 @@ export function AdminPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label htmlFor="rel-kind" className="label">
-                        Tipo de línea
-                      </label>
-                      <select
-                        id="rel-kind"
-                        value={relKind}
-                        onChange={(e) => setRelKind(e.target.value as 'parent' | 'step')}
-                        className="field mt-1"
-                      >
-                        <option value="parent">Directa (continua)</option>
-                        <option value="step">Simbólica / padrastro (punteada)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="rel-order" className="label">
-                        Orden (izq → der)
-                      </label>
-                      <input
-                        id="rel-order"
-                        type="number"
-                        min={0}
-                        max={99}
-                        value={relOrder}
-                        onChange={(e) => setRelOrder(e.target.value)}
-                        className="field mt-1"
-                      />
-                    </div>
+                  <div>
+                    <label htmlFor="rel-order" className="label">
+                      Orden de familia
+                    </label>
+                    <input
+                      id="rel-order"
+                      type="number"
+                      min={0}
+                      max={99}
+                      value={relOrder}
+                      onChange={(e) => setRelOrder(e.target.value)}
+                      className="field mt-1"
+                    />
                   </div>
 
                   <button
@@ -1079,7 +1062,7 @@ export function AdminPage() {
                         className="flex items-center justify-between gap-2 rounded-lg border-2 border-ink bg-card px-3 py-1.5 text-xs font-bold"
                       >
                         <span className="truncate font-mono">
-                          {pName} {r.kind === 'step' ? '⇢ (punteada)' : '→'} {cName}{' '}
+                          {pName} → {cName}{' '}
                           <span className="text-ink/50">#{r.sortOrder}</span>
                         </span>
                         <button

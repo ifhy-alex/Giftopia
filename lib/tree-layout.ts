@@ -30,35 +30,35 @@ export const BRANCH_PALETTES: readonly BranchPalette[] = [
     bg: '#DDF3E4',
     badgeBg: '#2F855A',
     stroke: '#2F855A',
-    label: 'Rama 1',
+    label: 'Familia 1',
   },
   {
     key: 'cranberry',
     bg: '#FDE2E4',
     badgeBg: '#C53030',
     stroke: '#C53030',
-    label: 'Rama 2',
+    label: 'Familia 2',
   },
   {
     key: 'gold',
     bg: '#FEF3C7',
     badgeBg: '#B7791F',
     stroke: '#B7791F',
-    label: 'Rama 3',
+    label: 'Familia 3',
   },
   {
     key: 'plum',
     bg: '#EDE9FE',
     badgeBg: '#6B46C1',
     stroke: '#6B46C1',
-    label: 'Rama 4',
+    label: 'Familia 4',
   },
   {
     key: 'winter',
     bg: '#DBEAFE',
     badgeBg: '#1D4ED8',
     stroke: '#1D4ED8',
-    label: 'Rama 5',
+    label: 'Familia 5',
   },
 ];
 
@@ -67,7 +67,7 @@ export const ROOT_PALETTE: BranchPalette = {
   bg: '#FDE68A',
   badgeBg: '#92400E',
   stroke: '#92400E',
-  label: 'Raíz familiar',
+  label: 'Cabeza de familia',
 };
 
 export interface FamilyBranchGroup {
@@ -76,21 +76,19 @@ export interface FamilyBranchGroup {
   primaryMember: TreeParticipantNode;
   partner: TreeParticipantNode | null;
   children: TreeParticipantNode[];
-  hasStepLinkFromRoot: boolean;
 }
 
 export interface StructuredFamilyTree {
   roots: {
     matriarch: TreeParticipantNode | null;
-    stepPartner: TreeParticipantNode | null;
+    partner: TreeParticipantNode | null;
   };
   branches: FamilyBranchGroup[];
   unlinked: TreeParticipantNode[];
 }
 
 /**
- * Construye la jerarquía familiar ordenada a partir de participantes, relaciones y parejas.
- * Respeta el orden `sortOrder` de izquierda a derecha / arriba a abajo y asigna un color a cada rama.
+ * Agrupa los integrantes en núcleos familiares claros y ordenados (sin conexiones simbólicas).
  */
 export function buildStructuredFamilyTree(
   participants: readonly TreeParticipantNode[],
@@ -99,7 +97,6 @@ export function buildStructuredFamilyTree(
 ): StructuredFamilyTree {
   const byId = new Map(participants.map((p) => [p.id, p]));
 
-  // Mapa de parejas bidireccional
   const partnerOf = new Map<string, string>();
   for (const c of couples) {
     if (byId.has(c.aId) && byId.has(c.bId)) {
@@ -108,14 +105,11 @@ export function buildStructuredFamilyTree(
     }
   }
 
+  // Solo relaciones directas 'parent'
   const parentRels = relationships.filter(
     (r) => r.kind === 'parent' && byId.has(r.parentId) && byId.has(r.childId),
   );
-  const stepRels = relationships.filter(
-    (r) => r.kind === 'step' && byId.has(r.parentId) && byId.has(r.childId),
-  );
 
-  // Hijos directos ('parent') por persona
   const directChildrenByParent = new Map<string, TreeRelationshipEdge[]>();
   const hasDirectParent = new Set<string>();
 
@@ -130,7 +124,6 @@ export function buildStructuredFamilyTree(
     list.sort((a, b) => a.sortOrder - b.sortOrder);
   }
 
-  // Encontrar la raíz principal: persona sin padres directos y con más descendencia directa
   let matriarch: TreeParticipantNode | null = null;
   let bestChildCount = 0;
 
@@ -144,23 +137,14 @@ export function buildStructuredFamilyTree(
   }
 
   const usedIds = new Set<string>();
-  let stepPartner: TreeParticipantNode | null = null;
+  let rootPartner: TreeParticipantNode | null = null;
 
   if (matriarch) {
     usedIds.add(matriarch.id);
     const partnerId = partnerOf.get(matriarch.id);
     if (partnerId && byId.has(partnerId)) {
-      stepPartner = byId.get(partnerId)!;
-      usedIds.add(stepPartner.id);
-    }
-  }
-
-  const stepChildIdsFromRoot = new Set<string>();
-  if (stepPartner) {
-    for (const r of stepRels) {
-      if (r.parentId === stepPartner.id) {
-        stepChildIdsFromRoot.add(r.childId);
-      }
+      rootPartner = byId.get(partnerId)!;
+      usedIds.add(rootPartner.id);
     }
   }
 
@@ -185,7 +169,6 @@ export function buildStructuredFamilyTree(
         usedIds.add(partner.id);
       }
 
-      // Hijos de esta rama (de member o de su pareja)
       const childEdges = [
         ...(directChildrenByParent.get(member.id) ?? []),
         ...(partner ? (directChildrenByParent.get(partner.id) ?? []) : []),
@@ -207,7 +190,6 @@ export function buildStructuredFamilyTree(
         primaryMember: member,
         partner,
         children,
-        hasStepLinkFromRoot: stepChildIdsFromRoot.has(member.id),
       });
     });
   }
@@ -215,7 +197,7 @@ export function buildStructuredFamilyTree(
   const unlinked = participants.filter((p) => !usedIds.has(p.id));
 
   return {
-    roots: { matriarch, stepPartner },
+    roots: { matriarch, partner: rootPartner },
     branches,
     unlinked,
   };

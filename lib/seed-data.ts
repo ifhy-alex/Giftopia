@@ -33,8 +33,8 @@ export interface NamedCouple {
 }
 
 /**
- * Parejas del árbol familiar:
- * - Elida y Álvaro (pareja / padrastro)
+ * Parejas familiares:
+ * - Elida y Álvaro
  * - Karen y Leo
  * - Natalie y Rodrigo
  */
@@ -45,9 +45,8 @@ export const SEED_COUPLES: readonly NamedCouple[] = [
 ];
 
 /**
- * Relaciones para el árbol genealógico:
- * - Elida es mamá de Kattia, Ericka, Karen, Andrea y Natalie (de mayor a menor, izq -> der).
- * - Álvaro tiene conexión simbólica punteada ('step') hacia las 5 hijas.
+ * Relaciones directas padres/hijos (sin líneas simbólicas):
+ * - Elida es mamá de Kattia, Ericka, Karen, Andrea y Natalie (de mayor a menor).
  * - Alexander es hijo de Kattia.
  * - Ericka es mamá de Daniel y Mariangel.
  * - Karen y Leo son papás de Emma y Santiago.
@@ -55,34 +54,27 @@ export const SEED_COUPLES: readonly NamedCouple[] = [
  * - Andrea no tiene hijos.
  */
 export const SEED_RELATIONSHIPS: readonly NamedRelationship[] = [
-  // Hijas de Elida (orden exacto de mayor a menor: Kattia, Ericka, Karen, Andrea, Natalie)
+  // Hijas de Elida (de mayor a menor)
   { parentName: 'Elida', childName: 'Kattia', kind: 'parent', sortOrder: 1 },
   { parentName: 'Elida', childName: 'Ericka', kind: 'parent', sortOrder: 2 },
   { parentName: 'Elida', childName: 'Karen', kind: 'parent', sortOrder: 3 },
   { parentName: 'Elida', childName: 'Andrea', kind: 'parent', sortOrder: 4 },
   { parentName: 'Elida', childName: 'Natalie', kind: 'parent', sortOrder: 5 },
 
-  // Conexión simbólica punteada ('step') de Álvaro hacia las hijas de Elida
-  { parentName: 'Álvaro', childName: 'Kattia', kind: 'step', sortOrder: 1 },
-  { parentName: 'Álvaro', childName: 'Ericka', kind: 'step', sortOrder: 2 },
-  { parentName: 'Álvaro', childName: 'Karen', kind: 'step', sortOrder: 3 },
-  { parentName: 'Álvaro', childName: 'Andrea', kind: 'step', sortOrder: 4 },
-  { parentName: 'Álvaro', childName: 'Natalie', kind: 'step', sortOrder: 5 },
-
-  // Rama Kattia
+  // Familia Kattia
   { parentName: 'Kattia', childName: 'Alexander', kind: 'parent', sortOrder: 1 },
 
-  // Rama Ericka
+  // Familia Ericka
   { parentName: 'Ericka', childName: 'Daniel', kind: 'parent', sortOrder: 1 },
   { parentName: 'Ericka', childName: 'Mariangel', kind: 'parent', sortOrder: 2 },
 
-  // Rama Karen + Leo
+  // Familia Karen y Leo
   { parentName: 'Karen', childName: 'Emma', kind: 'parent', sortOrder: 1 },
   { parentName: 'Karen', childName: 'Santiago', kind: 'parent', sortOrder: 2 },
   { parentName: 'Leo', childName: 'Emma', kind: 'parent', sortOrder: 1 },
   { parentName: 'Leo', childName: 'Santiago', kind: 'parent', sortOrder: 2 },
 
-  // Rama Natalie + Rodrigo
+  // Familia Natalie y Rodrigo
   { parentName: 'Natalie', childName: 'Mauricio', kind: 'parent', sortOrder: 1 },
   { parentName: 'Natalie', childName: 'Matías', kind: 'parent', sortOrder: 2 },
   { parentName: 'Natalie', childName: 'Sebastián', kind: 'parent', sortOrder: 3 },
@@ -113,9 +105,6 @@ export interface NamedExclusion {
   receiverName: string;
 }
 
-/**
- * Expande los pares y grupos del seed a todas las exclusiones dirigidas (a, b) y (b, a).
- */
 export function buildSeedExclusions(): NamedExclusion[] {
   const seen = new Set<string>();
   const result: NamedExclusion[] = [];
