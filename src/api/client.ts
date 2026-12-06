@@ -40,7 +40,6 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  // Público / Participante
   getTree() {
     return requestJson<TreeResponse>('/api/tree', { method: 'GET' });
   },
@@ -74,7 +73,25 @@ export const api = {
     });
   },
 
-  // Administración
+  uploadWishImage(dataUrl: string) {
+    return requestJson<{
+      ok: boolean;
+      fileName: string;
+      url: string;
+      wishUpdatedAt: string;
+    }>('/api/me/wish', {
+      method: 'POST',
+      body: JSON.stringify({ dataUrl }),
+    });
+  },
+
+  deleteWishImage(fileName: string) {
+    return requestJson<{ ok: boolean; wishUpdatedAt: string }>('/api/me/wish', {
+      method: 'DELETE',
+      body: JSON.stringify({ fileName }),
+    });
+  },
+
   login(password: string) {
     return requestJson<{ ok: boolean }>('/api/admin/login', {
       method: 'POST',
@@ -171,10 +188,16 @@ export const api = {
     });
   },
 
-  updateSettings(budgetMin: number, budgetMax: number, currency = 'CRC') {
+  updateSettings(
+    budgetMin: number,
+    budgetMax: number,
+    currency = 'CRC',
+    eventDate?: string,
+    eventLabel?: string,
+  ) {
     return requestJson<{ ok: boolean; settings: AdminSettings }>('/api/admin/settings', {
       method: 'PUT',
-      body: JSON.stringify({ budgetMin, budgetMax, currency }),
+      body: JSON.stringify({ budgetMin, budgetMax, currency, eventDate, eventLabel }),
     });
   },
 

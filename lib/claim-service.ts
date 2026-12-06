@@ -6,6 +6,7 @@ import {
   safeEqualHex,
   sha256Hex,
 } from './crypto-tokens.js';
+import { loadExtendedWishText, saveExtendedWishText } from './wish-storage.js';
 
 export const RECOVERY_WINDOW_MS = 15 * 60 * 1000; // 15 minutos
 export const MAX_RECOVERY_ATTEMPTS = 5;
@@ -328,10 +329,12 @@ export function createSupabaseClaimStore(supabase: SupabaseClient): ClaimStore {
       }
       if (!data) return null;
 
+      const fullWish = await loadExtendedWishText(supabase, data.id, data.wish ?? '');
+
       return {
         id: data.id,
         name: data.name,
-        wish: data.wish ?? '',
+        wish: fullWish,
         wishUpdatedAt: data.wish_updated_at ?? null,
       };
     },
@@ -542,9 +545,12 @@ export function createSupabaseClaimStore(supabase: SupabaseClient): ClaimStore {
     },
 
     async updateParticipantWish(participantId, wish, updatedAtIso) {
+      const dbSafeWish = wish.length > 300 ? wish.slice(0, 300) : wish;
+      await saveExtendedWishText(supabase, participantId, wish);
+
       const { data, error } = await supabase
         .from('participants')
-        .update({ wish, wish_updated_at: updatedAtIso })
+        .update({ wish: dbSafeWish, wish_updated_at: updatedAtIso })
         .eq('id', participantId)
         .select('wish, wish_updated_at')
         .single();
@@ -554,7 +560,7 @@ export function createSupabaseClaimStore(supabase: SupabaseClient): ClaimStore {
       }
 
       return {
-        wish: data.wish ?? '',
+        wish,
         wishUpdatedAt: data.wish_updated_at ?? updatedAtIso,
       };
     },

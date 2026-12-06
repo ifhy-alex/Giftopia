@@ -7,7 +7,7 @@ create extension if not exists pgcrypto;
 create table if not exists public.participants (
   id uuid primary key default gen_random_uuid(),
   name text not null unique check (char_length(trim(name)) > 0),
-  wish text not null default '' check (char_length(wish) <= 300),
+  wish text not null default '' check (char_length(wish) <= 1200),
   wish_updated_at timestamptz null,
   created_at timestamptz not null default now()
 );

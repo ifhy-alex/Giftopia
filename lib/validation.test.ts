@@ -48,7 +48,8 @@ describe('validation schemas', () => {
       expect('participantId' in ok.data).toBe(false);
     }
 
-    expect(updateMyWishSchema.safeParse({ wish: 'a'.repeat(301) }).success).toBe(false);
+    expect(updateMyWishSchema.safeParse({ wish: 'a'.repeat(1200) }).success).toBe(true);
+    expect(updateMyWishSchema.safeParse({ wish: 'a'.repeat(1201) }).success).toBe(false);
   });
 
   it('valida claimSchema y recoverSchema con alfabeto sin caracteres ambiguos (sin 0, O, 1, I, L)', () => {

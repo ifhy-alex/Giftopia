@@ -1,28 +1,39 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
+  Camera,
   Check,
   Clock,
   EyeOff,
   Loader2,
+  LogOut,
   RefreshCw,
   Sparkles,
+  Trash2,
   Trees,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { ConfettiBurst } from '../components/ConfettiBurst';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { CountdownBadge } from '../components/CountdownBadge';
+import { LinkifiedText } from '../components/LinkifiedText';
 import { PageShell } from '../components/PageShell';
 import { ScrambleText } from '../components/ScrambleText';
 import { SecretEnvelope } from '../components/SecretEnvelope';
-import type { MeResponse } from '../types';
+import type { MeResponse, WishImage } from '../types';
+import { compressGiftImage } from '../utils/compress-image';
 import {
   formatBudgetRange,
   formatDateTimeEs,
   formatRelativeAgoEs,
 } from '../../lib/format';
 import { MAX_WISH_LENGTH } from '../../lib/validation';
+
+const MAX_IMAGES = 3;
 
 const WISH_IDEAS = [
   'un buen libro',
@@ -45,6 +56,11 @@ interface ParticipantViewProps {
   onSaveWish: () => void;
   saving: boolean;
   feedback: WishFeedback | null;
+  uploadingImage?: boolean;
+  deletingImageName?: string | null;
+  onUploadImage?: (file: File) => void;
+  onDeleteImage?: (fileName: string) => void;
+  onSwitchDeviceUser?: () => void;
   recipientWishChanged?: boolean;
   onAcknowledgeRecipientWish?: () => void;
   lastUpdatedAtMs?: number;
@@ -64,6 +80,72 @@ function PriceTag({ text }: { text: string }) {
   );
 }
 
+function PolaroidGrid({
+  images,
+  onZoom,
+  onDelete,
+  deletingName,
+}: {
+  images: WishImage[];
+  onZoom: (url: string) => void;
+  onDelete?: (fileName: string) => void;
+  deletingName?: string | null;
+}) {
+  if (images.length === 0) return null;
+
+  return (
+    <div className="mt-4 grid grid-cols-3 gap-3">
+      {images.map((img, idx) => {
+        const isDeleting = deletingName === img.fileName;
+        return (
+          <div
+            key={img.fileName}
+            className={`group relative rounded-xl border-2 border-coal bg-[#FFFBF1] p-1.5 pb-3 shadow-[3px_3px_0_0_#1B1A17] transition hover:-translate-y-0.5 ${
+              idx % 2 === 0 ? '-rotate-1' : 'rotate-1'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onZoom(img.url);
+              }}
+              aria-label={`Ver foto ${idx + 1} en grande`}
+              className="relative block aspect-square w-full overflow-hidden rounded-lg border border-coal/20 bg-stone-100"
+            >
+              <img
+                src={img.url}
+                alt={`Referencia de regalo ${idx + 1}`}
+                loading="lazy"
+                className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+              />
+              <span className="pointer-events-none absolute bottom-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-coal/75 text-white opacity-90">
+                <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            </button>
+
+            {onDelete && (
+              <button
+                type="button"
+                disabled={Boolean(deletingName)}
+                onClick={() => onDelete(img.fileName)}
+                aria-label="Borrar esta foto"
+                className="absolute -right-2 -top-2 flex h-7 w-7 items-center justify-center rounded-full border-2 border-coal bg-tomato text-white shadow-[2px_2px_0_0_#1B1A17] transition hover:scale-110 disabled:opacity-50"
+              >
+                {isDeleting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ParticipantView({
   data,
   wish,
@@ -71,6 +153,11 @@ export function ParticipantView({
   onSaveWish,
   saving,
   feedback,
+  uploadingImage = false,
+  deletingImageName = null,
+  onUploadImage,
+  onDeleteImage,
+  onSwitchDeviceUser,
   recipientWishChanged = false,
   onAcknowledgeRecipientWish,
   lastUpdatedAtMs,
@@ -80,6 +167,8 @@ export function ParticipantView({
   const [revealed, setRevealed] = useState(false);
   const [confetti, setConfetti] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 5_000);
@@ -104,6 +193,18 @@ export function ParticipantView({
     e.preventDefault();
     onSaveWish();
   };
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file && onUploadImage) {
+      onUploadImage(file);
+    }
+  };
+
+  const recipientHasAnyWish = Boolean(
+    recipient && (recipient.wish || recipient.wishImages.length > 0),
+  );
 
   return (
     <main className="mx-auto max-w-xl px-4 pb-24 pt-3">
@@ -130,13 +231,14 @@ export function ParticipantView({
         </div>
       )}
 
-      {/* Saludo */}
+      {/* Saludo y fecha del intercambio */}
       <section className="animate-rise">
         <p className="label text-tomato">Tu rincón privado en Christmas Mystery</p>
         <h1 className="mt-2 text-5xl font-extrabold leading-[0.94] tracking-tight sm:text-6xl">
           Hola, <span className="mark break-words">{data.name}</span>
         </h1>
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        <div className="mt-5 flex flex-wrap items-center gap-2.5">
+          <CountdownBadge eventDate={data.eventDate} eventLabel={data.eventLabel} />
           <PriceTag text={budget} />
           {recipientWishChanged && !revealed && (
             <span className="animate-pop inline-flex items-center gap-1 rounded-full border-2 border-ink bg-mint px-3 py-1 font-mono text-[11px] font-bold uppercase text-coal shadow-brut-sm">
@@ -173,7 +275,7 @@ export function ParticipantView({
             </h2>
             <p className="mt-2 text-sm font-medium text-ink/75">
               Apenas el organizador ejecute el sorteo, esta página se actualizará sola cada 30
-              segundos. Mientras tanto, escribe abajo el regalo que deseas.
+              segundos. Mientras tanto, anota tu regalo deseado y sube fotos de referencia abajo.
             </p>
           </div>
         )}
@@ -182,7 +284,7 @@ export function ParticipantView({
           <div className="animate-rise [animation-delay:0.35s]">
             <div
               onClick={onAcknowledgeRecipientWish}
-              className={`relative mx-auto mt-10 max-w-md -rotate-1 border-2 border-ink p-5 pt-6 text-coal shadow-brut transition-colors ${
+              className={`relative mx-auto mt-10 max-w-md -rotate-1 border-2 border-coal p-5 pt-6 text-coal shadow-[4px_4px_0_0_#1B1A17] transition-colors ${
                 recipientWishChanged ? 'bg-mint ring-4 ring-tomato/50' : 'bg-mustard'
               }`}
             >
@@ -191,17 +293,26 @@ export function ParticipantView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="label text-coal/75">regalo que desea {recipient.name}</p>
                 {recipientWishChanged && (
-                  <span className="animate-pop inline-flex items-center gap-1 rounded-full border-2 border-ink bg-tomato px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white shadow-brut-sm">
+                  <span className="animate-pop inline-flex items-center gap-1 rounded-full border-2 border-coal bg-tomato px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-white shadow-[2px_2px_0_0_#1B1A17]">
                     <Sparkles className="h-3 w-3" aria-hidden="true" />
                     Actualizado
                   </span>
                 )}
               </div>
 
-              {recipient.wish ? (
-                <p className="mt-2 break-words font-hand text-3xl font-bold leading-[1.08]">
-                  “{recipient.wish}”
-                </p>
+              {recipientHasAnyWish ? (
+                <>
+                  {recipient.wish && (
+                    <LinkifiedText
+                      text={`“${recipient.wish}”`}
+                      className="mt-2 font-hand text-3xl font-bold leading-[1.12]"
+                    />
+                  )}
+                  <PolaroidGrid
+                    images={recipient.wishImages}
+                    onZoom={(url) => setLightboxUrl(url)}
+                  />
+                </>
               ) : (
                 <p className="mt-2 font-hand text-2xl font-bold leading-6 text-coal/75">
                   Aún no lo ha indicado
@@ -232,18 +343,21 @@ export function ParticipantView({
         )}
       </section>
 
-      {/* Mi regalo deseado */}
+      {/* Mi regalo deseado + Subida de fotos */}
       <section
         className="card-brut relative mt-16 p-5 pt-7 sm:p-7 sm:pt-8"
         aria-labelledby="wish-title"
       >
         <span className="tape left-8 -top-3 -rotate-3" />
-        <h2 id="wish-title" className="text-3xl font-extrabold leading-none tracking-tight sm:text-4xl">
+        <h2
+          id="wish-title"
+          className="text-3xl font-extrabold leading-none tracking-tight sm:text-4xl"
+        >
           Mi regalo deseado
         </h2>
         <p className="mt-2 text-sm font-medium text-ink/70">
-          Quien te sacó verá este mensaje actualizado automáticamente. Máximo {MAX_WISH_LENGTH}{' '}
-          caracteres.
+          Escribe tus ideas, tallas o pega links de tiendas (se vuelven clicables solos). También
+          puedes subir hasta {MAX_IMAGES} fotos de referencia.
         </p>
 
         <div className="mt-4 flex flex-wrap gap-2">
@@ -271,12 +385,12 @@ export function ParticipantView({
             maxLength={MAX_WISH_LENGTH}
             value={wish}
             onChange={(e) => onWishChange(e.target.value)}
-            placeholder="Ej. Me encantan las novelas de misterio, café en grano, camisetas talla M..."
+            placeholder="Ej. Me encantan las novelas de misterio, café en grano, camisetas talla M o este link https://..."
             className="field lined resize-none font-hand text-2xl font-semibold !leading-8"
           />
 
-          <div className="mt-3 flex items-center gap-3">
-            <div className="h-3 flex-1 overflow-hidden rounded-full border-2 border-ink bg-card">
+          <div className="mt-2.5 flex items-center gap-3">
+            <div className="h-2.5 flex-1 overflow-hidden rounded-full border-2 border-ink bg-card">
               <div
                 className={`h-full transition-all duration-300 ${
                   progress >= 100 ? 'bg-tomato' : 'bg-mustard'
@@ -288,6 +402,59 @@ export function ParticipantView({
               {wish.length}/{MAX_WISH_LENGTH}
             </span>
           </div>
+
+          {/* Galería de fotos de referencia */}
+          {onUploadImage && (
+            <div className="mt-5 rounded-2xl border-2 border-dashed border-ink/35 bg-paper/50 p-4 dark:bg-black/20">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-display text-base font-extrabold">
+                    Fotos de referencia ({data.wishImages.length}/{MAX_IMAGES})
+                  </p>
+                  <p className="text-xs font-medium text-ink/65">
+                    Solo tu amigo secreto podrá verlas.
+                  </p>
+                </div>
+
+                {data.wishImages.length < MAX_IMAGES && (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingImage}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="btn btn-mustard btn-sm"
+                    >
+                      {uploadingImage ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          Subiendo foto...
+                        </>
+                      ) : (
+                        <>
+                          <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                          Agregar foto
+                        </>
+                      )}
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <PolaroidGrid
+                images={data.wishImages}
+                onZoom={(url) => setLightboxUrl(url)}
+                onDelete={onDeleteImage}
+                deletingName={deletingImageName}
+              />
+            </div>
+          )}
 
           {feedback && (
             <div
@@ -317,16 +484,54 @@ export function ParticipantView({
           </button>
         </form>
       </section>
+
+      {/* Opción discreta para teléfonos compartidos en casa */}
+      {onSwitchDeviceUser && (
+        <div className="mt-10 text-center">
+          <button
+            type="button"
+            onClick={onSwitchDeviceUser}
+            className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase text-ink/55 underline decoration-dashed underline-offset-4 transition hover:text-tomato"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            ¿Compartes este celular en casa? Cambiar de persona
+          </button>
+        </div>
+      )}
+
+      {/* Visor a pantalla completa (Lightbox) */}
+      {lightboxUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Foto de regalo ampliada"
+          onClick={() => setLightboxUrl(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-coal/85 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-h-[88vh] max-w-lg animate-pop rounded-2xl border-2 border-coal bg-[#FFFBF1] p-3 shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxUrl(null)}
+              aria-label="Cerrar foto"
+              className="absolute -right-3 -top-3 flex h-9 w-9 items-center justify-center rounded-full border-2 border-coal bg-tomato text-white shadow-brut-sm"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <img
+              src={lightboxUrl}
+              alt="Referencia de regalo ampliada"
+              className="max-h-[80vh] w-auto rounded-xl object-contain"
+            />
+          </div>
+        </div>
+      )}
     </main>
   );
 }
 
-/**
- * Ruta /yo: identifica a la persona únicamente por su cookie httpOnly.
- * - Refresca GET /api/me cada 30 s cuando la pestaña está visible y al volver al foco / reconectar.
- * - Resalta con "Actualizado" cuando cambia el regalo deseado del amigo secreto.
- * - Guarda el propio deseo con actualización optimista.
- */
 export function ParticipantPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -335,6 +540,9 @@ export function ParticipantPage() {
   const [wishDirty, setWishDirty] = useState(false);
   const [feedback, setFeedback] = useState<WishFeedback | null>(null);
   const [recipientWishChanged, setRecipientWishChanged] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [deletingImageName, setDeletingImageName] = useState<string | null>(null);
+  const [confirmSwitchOpen, setConfirmSwitchOpen] = useState(false);
 
   const prevRecipientSignature = useRef<string | null>(null);
 
@@ -351,21 +559,19 @@ export function ParticipantPage() {
     },
   });
 
-  // Si no hay sesión válida (401), volver al árbol familiar
   useEffect(() => {
     if (meQuery.error instanceof ApiError && meQuery.error.status === 401) {
       navigate('/', { replace: true });
     }
   }, [meQuery.error, navigate]);
 
-  // Sincronizar borrador inicial cuando aún no ha sido editado localmente
   useEffect(() => {
     if (meQuery.data && !wishDirty) {
       setWishDraft(meQuery.data.wish);
     }
   }, [meQuery.data, wishDirty]);
 
-  // Detectar si el deseo del amigo secreto cambió desde la última consulta
+  // Detectar si el deseo o las fotos del amigo secreto cambiaron desde la última consulta
   useEffect(() => {
     const me = meQuery.data;
     if (!me?.recipient) {
@@ -374,12 +580,14 @@ export function ParticipantPage() {
     }
 
     const storageKey = `cm-seen-wish-${me.id}`;
-    const currentSignature = `${me.recipient.wish ?? ''}::${me.recipient.wishUpdatedAt ?? ''}`;
+    const imgSig = me.recipient.wishImages.map((i) => i.fileName).join(',');
+    const currentSignature = `${me.recipient.wish ?? ''}::${imgSig}::${me.recipient.wishUpdatedAt ?? ''}`;
+    const hasContent = Boolean(me.recipient.wish || me.recipient.wishImages.length > 0);
 
     if (prevRecipientSignature.current === null) {
       try {
         const storedSig = localStorage.getItem(storageKey);
-        if (storedSig !== null && storedSig !== currentSignature && me.recipient.wish) {
+        if (storedSig !== null && storedSig !== currentSignature && hasContent) {
           setRecipientWishChanged(true);
         }
         localStorage.setItem(storageKey, currentSignature);
@@ -403,7 +611,6 @@ export function ParticipantPage() {
 
   const wishMutation = useMutation({
     mutationFn: (newWish: string) => api.updateMyWish(newWish),
-    // Actualización optimista inmediata en caché
     onMutate: async (newWish) => {
       await queryClient.cancelQueries({ queryKey: ['me'] });
       const previousMe = queryClient.getQueryData<MeResponse>(['me']);
@@ -440,13 +647,62 @@ export function ParticipantPage() {
     },
   });
 
+  const handleUploadImage = async (file: File) => {
+    setUploadingImage(true);
+    setFeedback(null);
+    try {
+      const dataUrl = await compressGiftImage(file);
+      await api.uploadWishImage(dataUrl);
+      await queryClient.invalidateQueries({ queryKey: ['me'] });
+      setFeedback({
+        type: 'success',
+        text: '¡Foto agregada! Tu amigo secreto ya puede verla como referencia.',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'No se pudo subir la foto.',
+      });
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleDeleteImage = async (fileName: string) => {
+    setDeletingImageName(fileName);
+    setFeedback(null);
+    try {
+      await api.deleteWishImage(fileName);
+      await queryClient.invalidateQueries({ queryKey: ['me'] });
+      setFeedback({ type: 'success', text: 'Foto eliminada.' });
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'No se pudo borrar la foto.',
+      });
+    } finally {
+      setDeletingImageName(null);
+    }
+  };
+
+  const handleSwitchUserConfirm = async () => {
+    setConfirmSwitchOpen(false);
+    try {
+      await api.logoutMe();
+    } finally {
+      queryClient.removeQueries({ queryKey: ['me'] });
+      await queryClient.invalidateQueries({ queryKey: ['tree'] });
+      navigate('/?arbol=1', { replace: true });
+    }
+  };
+
   return (
     <PageShell
       subtitle="mi amigo secreto"
       actions={
         <Link to="/?arbol=1" className="btn btn-card btn-sm">
           <Trees className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="hidden sm:inline">Ver árbol</span>
+          <span className="hidden sm:inline">Familias</span>
         </Link>
       }
     >
@@ -478,7 +734,7 @@ export function ParticipantPage() {
                 Reintentar
               </button>
               <Link to="/" className="btn btn-mustard">
-                Ir al árbol familiar
+                Ir al inicio
               </Link>
             </div>
           </div>
@@ -495,6 +751,11 @@ export function ParticipantPage() {
           onSaveWish={() => wishMutation.mutate(wishDraft)}
           saving={wishMutation.isPending}
           feedback={feedback}
+          uploadingImage={uploadingImage}
+          deletingImageName={deletingImageName}
+          onUploadImage={(file) => void handleUploadImage(file)}
+          onDeleteImage={(fileName) => void handleDeleteImage(fileName)}
+          onSwitchDeviceUser={() => setConfirmSwitchOpen(true)}
           recipientWishChanged={recipientWishChanged}
           onAcknowledgeRecipientWish={() => setRecipientWishChanged(false)}
           lastUpdatedAtMs={meQuery.dataUpdatedAt}
@@ -502,6 +763,15 @@ export function ParticipantPage() {
           onManualRefresh={() => void meQuery.refetch()}
         />
       )}
+
+      <ConfirmDialog
+        open={confirmSwitchOpen}
+        title="¿Cambiar de persona en este celular?"
+        description="Asegúrate de tener guardado tu código secreto de 6 letras para poder volver a entrar después. (Tu nombre seguirá protegido con candado)."
+        confirmLabel="Sí, cambiar de persona"
+        onConfirm={() => void handleSwitchUserConfirm()}
+        onCancel={() => setConfirmSwitchOpen(false)}
+      />
     </PageShell>
   );
 }

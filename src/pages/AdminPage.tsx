@@ -161,9 +161,11 @@ export function AdminPage() {
   const [groupSelectedIds, setGroupSelectedIds] = useState<string[]>([]);
   const [savingExclusion, setSavingExclusion] = useState(false);
 
-  // Presupuesto
+  // Presupuesto y fecha del intercambio
   const [budgetMin, setBudgetMin] = useState('10000');
   const [budgetMax, setBudgetMax] = useState('15000');
+  const [eventDate, setEventDate] = useState('2026-12-24');
+  const [eventLabel, setEventLabel] = useState('Intercambio de Navidad');
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Sorteo y claims
@@ -189,6 +191,8 @@ export function AdminPage() {
       setState(data);
       setBudgetMin(String(data.settings.budgetMin));
       setBudgetMax(String(data.settings.budgetMax));
+      setEventDate(data.settings.eventDate || '2026-12-24');
+      setEventLabel(data.settings.eventLabel || 'Intercambio de Navidad');
       setAuthStatus('authenticated');
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -572,13 +576,15 @@ export function AdminPage() {
         Number(budgetMin),
         Number(budgetMax),
         state?.settings.currency ?? 'CRC',
+        eventDate,
+        eventLabel,
       );
       await loadAdminState();
-      setBanner({ type: 'success', text: 'Presupuesto actualizado.' });
+      setBanner({ type: 'success', text: 'Presupuesto y fecha del intercambio actualizados.' });
     } catch (err) {
       setBanner({
         type: 'error',
-        text: err instanceof ApiError ? err.message : 'No se pudo guardar el presupuesto.',
+        text: err instanceof ApiError ? err.message : 'No se pudieron guardar los ajustes.',
       });
     } finally {
       setSavingSettings(false);
@@ -846,15 +852,15 @@ export function AdminPage() {
         {/* Resumen */}
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">
           <div className="card-brut -rotate-1 bg-mustard p-4 text-coal">
-            <p className="label !text-[10px]">personas</p>
-            <p className="mt-1 font-display text-4xl font-extrabold leading-none sm:text-5xl">
-              <CountUp value={participants.length} />
-            </p>
-          </div>
-          <div className="card-brut rotate-1 bg-mint p-4 text-coal">
             <p className="label !text-[10px]">reclamados</p>
             <p className="mt-1 font-display text-4xl font-extrabold leading-none sm:text-5xl">
               {claims.length}/{participants.length}
+            </p>
+          </div>
+          <div className="card-brut rotate-1 bg-mint p-4 text-coal">
+            <p className="label !text-[10px]">deseos listos</p>
+            <p className="mt-1 font-display text-4xl font-extrabold leading-none sm:text-5xl">
+              {participants.filter((p) => p.hasWish).length}/{participants.length}
             </p>
           </div>
           <div className="card-brut -rotate-1 bg-bubble p-4 text-coal">
@@ -1343,7 +1349,7 @@ export function AdminPage() {
           <div className="space-y-6">
             <Panel
               n="4"
-              title={`Presupuesto (${state?.settings.currency ?? 'CRC'})`}
+              title={`Presupuesto y fecha`}
               color="bg-bubble"
               delay={60}
             >
@@ -1365,7 +1371,7 @@ export function AdminPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="budget-min" className="label">
-                      Mínimo
+                      Mínimo (₡)
                     </label>
                     <input
                       id="budget-min"
@@ -1380,7 +1386,7 @@ export function AdminPage() {
                   </div>
                   <div>
                     <label htmlFor="budget-max" className="label">
-                      Máximo
+                      Máximo (₡)
                     </label>
                     <input
                       id="budget-max"
@@ -1394,13 +1400,44 @@ export function AdminPage() {
                     />
                   </div>
                 </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="event-date" className="label">
+                      Fecha del intercambio
+                    </label>
+                    <input
+                      id="event-date"
+                      type="date"
+                      required
+                      value={eventDate}
+                      onChange={(e) => setEventDate(e.target.value)}
+                      className="field mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="event-label" className="label">
+                      Nombre del evento
+                    </label>
+                    <input
+                      id="event-label"
+                      type="text"
+                      maxLength={80}
+                      value={eventLabel}
+                      onChange={(e) => setEventLabel(e.target.value)}
+                      placeholder="Intercambio de Navidad"
+                      className="field mt-1"
+                    />
+                  </div>
+                </div>
+
                 <button type="submit" disabled={savingSettings} className="btn btn-card btn-sm">
                   {savingSettings ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                   ) : (
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
-                  Guardar presupuesto
+                  Guardar ajustes
                 </button>
               </form>
             </Panel>
@@ -1448,36 +1485,55 @@ export function AdminPage() {
           </div>
         </div>
 
-        {/* 6. Gestión de identidades reclamadas (Liberar y Regenerar código) */}
+        {/* 6. Gestión de identidades reclamadas y progreso de deseos */}
         <Reveal>
           <section className="card-brut p-5 sm:p-7">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 className="text-3xl font-extrabold leading-none tracking-tight sm:text-4xl">
-                  Identidades en el <span className="font-hand text-4xl font-bold text-tomato">árbol</span>
+                  Identidades y <span className="font-hand text-4xl font-bold text-tomato">deseos</span>
                 </h2>
                 <p className="mt-1.5 text-sm font-medium text-ink/70">
-                  Si alguien eligió el nombre equivocado puedes <strong>Liberarlo</strong>; si
-                  perdió su código, puedes <strong>Regenerarlo</strong> y enviárselo en privado.
+                  Mira quién ya eligió su nombre y quién ya anotó su deseo (sin spoilers). También
+                  puedes <strong>Liberar</strong> o <strong>Regenerar código</strong>.
                 </p>
               </div>
 
-              {participants.length > 4 && (
-                <div className="relative w-full sm:w-64">
-                  <Search
-                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/50"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    value={claimSearch}
-                    onChange={(e) => setClaimSearch(e.target.value)}
-                    placeholder="Buscar familiar..."
-                    aria-label="Buscar familiar"
-                    className="field pl-9"
-                  />
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-2.5">
+                {participants.some((p) => !p.hasWish) && (
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(
+                      `🎄 ¡Recordatorio familiar de Christmas Mystery! Aún faltan por anotar su regalo deseado: ${participants
+                        .filter((p) => !p.hasWish)
+                        .map((p) => p.name)
+                        .join(', ')}.\n\nEntren aquí para ayudarle a su amigo secreto:\n${universalUrl}`,
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-mustard btn-sm"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    Recordar deseos pendientes
+                  </a>
+                )}
+
+                {participants.length > 4 && (
+                  <div className="relative w-full sm:w-56">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/50"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={claimSearch}
+                      onChange={(e) => setClaimSearch(e.target.value)}
+                      placeholder="Buscar familiar..."
+                      aria-label="Buscar familiar"
+                      className="field py-2 pl-9 text-sm"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             <ul className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -1490,7 +1546,7 @@ export function AdminPage() {
                     key={p.id}
                     className="flex flex-col justify-between gap-3 rounded-xl border-2 border-ink bg-card p-4 shadow-brut-sm"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-3">
                         <span
                           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-sm font-extrabold ${avatarClass(p.name)}`}
@@ -1509,13 +1565,24 @@ export function AdminPage() {
                         </div>
                       </div>
 
-                      <span
-                        className={`shrink-0 rounded-full border-2 border-ink px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-coal ${
-                          isClaimed ? 'bg-mint' : 'bg-mustard/60'
-                        }`}
-                      >
-                        {isClaimed ? 'bloqueado' : 'libre'}
-                      </span>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span
+                          className={`rounded-full border-2 border-ink px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-coal ${
+                            isClaimed ? 'bg-mint' : 'bg-mustard/60'
+                          }`}
+                        >
+                          {isClaimed ? 'bloqueado' : 'libre'}
+                        </span>
+                        <span
+                          className={`rounded-full border border-ink/50 px-2 py-0.5 font-mono text-[9px] font-bold uppercase ${
+                            p.hasWish
+                              ? 'bg-[#DDF3E4] text-[#2F855A]'
+                              : 'bg-stone-200 text-stone-600 dark:bg-zinc-800 dark:text-zinc-400'
+                          }`}
+                        >
+                          {p.hasWish ? '✓ deseo listo' : '⏳ falta deseo'}
+                        </span>
+                      </div>
                     </div>
 
                     {isClaimed && (

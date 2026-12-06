@@ -7,6 +7,7 @@ import {
   SEED_RELATIONSHIPS,
   buildSeedExclusions,
 } from '../lib/seed-data.js';
+import { ensurePrivateBucket, getEventMetadata, saveEventMetadata } from '../lib/wish-storage.js';
 
 async function main(): Promise<void> {
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -167,6 +168,12 @@ async function main(): Promise<void> {
   console.log(
     `Presupuesto configurado: ₡${SEED_BUDGET.min.toLocaleString('es-CR')} a ₡${SEED_BUDGET.max.toLocaleString('es-CR')} (${SEED_BUDGET.currency}).`,
   );
+
+  // 7. Asegurar bucket privado para fotos de regalos y fecha del intercambio (24 dic)
+  await ensurePrivateBucket(supabase);
+  const currentEvent = await getEventMetadata(supabase);
+  await saveEventMetadata(supabase, currentEvent);
+  console.log(`Bucket privado y fecha del intercambio (${currentEvent.eventDate}) listos.`);
   console.log('Seed de Christmas Mystery completado con éxito.');
 }
 

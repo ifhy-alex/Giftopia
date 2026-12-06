@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { RECOVERY_ALPHABET, RECOVERY_CODE_LENGTH, normalizeRecoveryCode } from './recovery-code.js';
 
-export const MAX_WISH_LENGTH = 300;
+export const MAX_WISH_LENGTH = 1200;
 export const MAX_NAME_LENGTH = 80;
 
 const RECOVERY_REGEX = new RegExp(`^[${RECOVERY_ALPHABET}]{${RECOVERY_CODE_LENGTH}}$`);
@@ -146,8 +146,21 @@ export const updateSettingsSchema = z
       .min(0, 'El presupuesto máximo no puede ser negativo.')
       .max(100_000_000, 'El presupuesto máximo es demasiado alto.'),
     currency: z.string().trim().min(1).max(10).optional().default('CRC'),
+    eventDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida (usa formato AAAA-MM-DD).')
+      .optional(),
+    eventLabel: z.string().trim().max(80).optional(),
   })
   .refine((data) => data.budgetMax >= data.budgetMin, {
     message: 'El presupuesto máximo debe ser mayor o igual al mínimo.',
     path: ['budgetMax'],
   });
+
+export const uploadWishImageSchema = z.object({
+  dataUrl: z.string().min(50, 'Imagen inválida.').max(1_000_000, 'La imagen es demasiado pesada.'),
+});
+
+export const deleteWishImageSchema = z.object({
+  fileName: z.string().min(5).max(80),
+});

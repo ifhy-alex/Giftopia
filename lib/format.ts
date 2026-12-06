@@ -38,3 +38,41 @@ export function formatRelativeAgoEs(timestampMs: number, nowMs = Date.now()): st
   const diffHours = Math.floor(diffMin / 60);
   return `hace ${diffHours} h`;
 }
+
+export interface CountdownInfo {
+  formattedDate: string;
+  badgeText: string;
+  daysLeft: number;
+}
+
+export function getEventCountdownEs(eventDateIso: string, now = new Date()): CountdownInfo {
+  const parts = eventDateIso.split('-').map(Number);
+  const year = parts[0] ?? 2026;
+  const month = (parts[1] ?? 12) - 1;
+  const day = parts[2] ?? 24;
+
+  const targetLocalMidnight = new Date(year, month, day);
+  const todayLocalMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const diffDays = Math.round(
+    (targetLocalMidnight.getTime() - todayLocalMidnight.getTime()) / (1000 * 60 * 60 * 24),
+  );
+
+  const formattedDate = new Intl.DateTimeFormat('es-CR', {
+    day: 'numeric',
+    month: 'long',
+  }).format(targetLocalMidnight);
+
+  let badgeText: string;
+  if (diffDays > 1) {
+    badgeText = `Faltan ${diffDays} días`;
+  } else if (diffDays === 1) {
+    badgeText = '¡Es mañana!';
+  } else if (diffDays === 0) {
+    badgeText = '¡Es hoy!';
+  } else {
+    badgeText = 'Intercambio realizado';
+  }
+
+  return { formattedDate, badgeText, daysLeft: diffDays };
+}

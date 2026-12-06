@@ -25,6 +25,8 @@ export interface TreeResponse {
     budgetMax: number;
     currency: string;
     drawn: boolean;
+    eventDate: string;
+    eventLabel: string;
   };
   sessionParticipantId: string | null;
 }
@@ -42,19 +44,28 @@ export interface RecoverResponse {
   participantName: string;
 }
 
+export interface WishImage {
+  fileName: string;
+  url: string;
+}
+
 export interface MeResponse {
   id: string;
   name: string;
   wish: string;
+  wishImages: WishImage[];
   wishUpdatedAt: string | null;
   budgetMin: number;
   budgetMax: number;
   currency: string;
+  eventDate: string;
+  eventLabel: string;
   drawn: boolean;
   drawnAt: string | null;
   recipient: {
     name: string;
     wish: string | null;
+    wishImages: WishImage[];
     wishUpdatedAt: string | null;
   } | null;
 }
@@ -62,6 +73,7 @@ export interface MeResponse {
 export interface AdminParticipant {
   id: string;
   name: string;
+  hasWish: boolean;
   createdAt: string;
 }
 
@@ -80,6 +92,8 @@ export interface AdminSettings {
   budgetMax: number;
   currency: string;
   drawnAt: string | null;
+  eventDate: string;
+  eventLabel: string;
 }
 
 export interface AdminState {

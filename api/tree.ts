@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClaimService, createSupabaseClaimStore } from '../lib/claim-service.js';
+import { getEventMetadata } from '../lib/wish-storage.js';
 import { getParticipantSessionToken } from './_lib/auth.js';
 import { enforceSameOriginCors, handleApiError } from './_lib/http.js';
 import { getSupabaseAdmin } from './_lib/supabase.js';
@@ -12,7 +13,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   try {
     const supabase = getSupabaseAdmin();
 
-    const [participantsRes, relationshipsRes, couplesRes, claimsRes, settingsRes] =
+    const [participantsRes, relationshipsRes, couplesRes, claimsRes, settingsRes, eventMeta] =
       await Promise.all([
         supabase
           .from('participants')
@@ -29,6 +30,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           .select('budget_min, budget_max, currency, drawn_at')
           .eq('id', 1)
           .maybeSingle(),
+        getEventMetadata(supabase).catch(() => ({
+          eventDate: '2026-12-24',
+          eventLabel: 'Intercambio de Navidad',
+        })),
       ]);
 
     if (participantsRes.error) {
@@ -49,7 +54,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     const claimedSet = new Set((claimsRes.data ?? []).map((c) => c.participant_id));
 
-    // Detectar si este navegador ya tiene una sesión válida activa (sin exponer datos ajenos)
     let sessionParticipantId: string | null = null;
     const rawToken = getParticipantSessionToken(req);
     if (rawToken) {
@@ -69,7 +73,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       drawn_at: null,
     };
 
-    // NUNCA devolver tokens, códigos, hashes, deseos ni asignaciones.
     res.status(200).json({
       participants: (participantsRes.data ?? []).map((p) => ({
         id: p.id,
@@ -91,6 +94,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         budgetMax: settings.budget_max,
         currency: settings.currency,
         drawn: Boolean(settings.drawn_at),
+        eventDate: eventMeta.eventDate,
+        eventLabel: eventMeta.eventLabel,
       },
       sessionParticipantId,
     });

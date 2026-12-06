@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { ConfettiBurst } from '../components/ConfettiBurst';
+import { CountdownBadge } from '../components/CountdownBadge';
 import { FamilyTreeSvg } from '../components/FamilyTreeSvg';
 import { Marquee } from '../components/Marquee';
 import { PageShell } from '../components/PageShell';
@@ -196,6 +197,10 @@ export function HomePage() {
 
           {data && (
             <div className="mt-5 flex flex-wrap items-center gap-3">
+              <CountdownBadge
+                eventDate={data.settings.eventDate}
+                eventLabel={data.settings.eventLabel}
+              />
               <span className="inline-flex -rotate-1 items-center gap-2 rounded-xl border-2 border-ink bg-mustard px-3.5 py-1.5 font-mono text-xs font-bold uppercase text-coal shadow-brut-sm">
                 Presupuesto:{' '}
                 {formatBudgetRange(
@@ -204,7 +209,7 @@ export function HomePage() {
                   data.settings.currency,
                 )}
               </span>
-              <span className="inline-flex rotate-1 items-center gap-2 rounded-xl border-2 border-ink bg-mint px-3.5 py-1.5 font-mono text-xs font-bold uppercase text-coal shadow-brut-sm">
+              <span className="inline-flex rotate-1 items-center gap-2 rounded-xl border-2 border-ink bg-card px-3.5 py-1.5 font-mono text-xs font-bold uppercase text-ink shadow-brut-sm">
                 {claimedCount} de {totalCount} ya eligieron su nombre
               </span>
             </div>

@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClaimService, createSupabaseClaimStore } from '../lib/claim-service.js';
+import { getEventMetadata, listParticipantImages } from '../lib/wish-storage.js';
 import { clearParticipantSessionCookie, getParticipantSessionToken } from './_lib/auth.js';
 import { enforceSameOriginCors, handleApiError } from './_lib/http.js';
 import { getSupabaseAdmin } from './_lib/supabase.js';
@@ -16,13 +17,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
-    // SEGURIDAD: Ignorar cualquier participantId en query/body; identificar SOLO por cookie.
+    // SEGURIDAD: Identificar únicamente por la cookie httpOnly de sesión.
     const sessionToken = getParticipantSessionToken(req);
     const supabase = getSupabaseAdmin();
-    const service = createClaimService(createSupabaseClaimStore(supabase));
+    const store = createSupabaseClaimStore(supabase);
+    const service = createClaimService(store);
 
-    const me = await service.getMe(sessionToken);
-    res.status(200).json(me);
+    const [me, eventMeta] = await Promise.all([
+      service.getMe(sessionToken),
+      getEventMetadata(supabase).catch(() => ({
+        eventDate: '2026-12-24',
+        eventLabel: 'Intercambio de Navidad',
+      })),
+    ]);
+
+    const myFiles = await listParticipantImages(supabase, me.id).catch(() => []);
+    const wishImages = myFiles.map((fileName) => ({
+      fileName,
+      url: `/api/me/wish?slot=self&img=${encodeURIComponent(fileName)}`,
+    }));
+
+    let recipientImages: Array<{ fileName: string; url: string }> = [];
+    if (me.drawn && me.recipient) {
+      const receiverId = await store.getAssignedReceiverId(me.id);
+      if (receiverId) {
+        const recFiles = await listParticipantImages(supabase, receiverId).catch(() => []);
+        recipientImages = recFiles.map((fileName) => ({
+          fileName,
+          url: `/api/me/wish?slot=recipient&img=${encodeURIComponent(fileName)}`,
+        }));
+      }
+    }
+
+    res.status(200).json({
+      ...me,
+      wishImages,
+      eventDate: eventMeta.eventDate,
+      eventLabel: eventMeta.eventLabel,
+      recipient: me.recipient
+        ? {
+            ...me.recipient,
+            wishImages: recipientImages,
+          }
+        : null,
+    });
   } catch (err) {
     handleApiError(res, err);
   }

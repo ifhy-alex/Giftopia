@@ -2,6 +2,11 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClaimService, createSupabaseClaimStore } from '../lib/claim-service.js';
 import { ImpossibleDrawError, runSecretSantaDraw } from '../lib/draw.js';
 import {
+  getEventMetadata,
+  listParticipantIdsWithImages,
+  saveEventMetadata,
+} from '../lib/wish-storage.js';
+import {
   addExclusionsSchema,
   addParticipantsSchema,
   coupleSchema,
@@ -109,27 +114,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     const supabase = getSupabaseAdmin();
 
-    // 2. GET /api/admin/state (NUNCA asignaciones, NUNCA hashes, NUNCA deseos)
+    // 2. GET /api/admin/state (NUNCA asignaciones, NUNCA hashes, NUNCA contenido de deseos ni fotos)
     if (route === 'state' && req.method === 'GET') {
-      const [participantsRes, relationshipsRes, couplesRes, exclusionsRes, claimsRes, settingsRes] =
-        await Promise.all([
-          supabase
-            .from('participants')
-            .select('id, name, created_at')
-            .order('name', { ascending: true }),
-          supabase
-            .from('relationships')
-            .select('parent_id, child_id, kind, sort_order')
-            .order('sort_order', { ascending: true }),
-          supabase.from('couples').select('a_id, b_id'),
-          supabase.from('exclusions').select('giver_id, receiver_id'),
-          supabase.from('claims').select('participant_id, claimed_at'),
-          supabase
-            .from('settings')
-            .select('budget_min, budget_max, currency, drawn_at')
-            .eq('id', 1)
-            .maybeSingle(),
-        ]);
+      const [
+        participantsRes,
+        relationshipsRes,
+        couplesRes,
+        exclusionsRes,
+        claimsRes,
+        settingsRes,
+        eventMeta,
+      ] = await Promise.all([
+        supabase
+          .from('participants')
+          .select('id, name, wish, created_at')
+          .order('name', { ascending: true }),
+        supabase
+          .from('relationships')
+          .select('parent_id, child_id, kind, sort_order')
+          .order('sort_order', { ascending: true }),
+        supabase.from('couples').select('a_id, b_id'),
+        supabase.from('exclusions').select('giver_id, receiver_id'),
+        supabase.from('claims').select('participant_id, claimed_at'),
+        supabase
+          .from('settings')
+          .select('budget_min, budget_max, currency, drawn_at')
+          .eq('id', 1)
+          .maybeSingle(),
+        getEventMetadata(supabase).catch(() => ({
+          eventDate: '2026-12-24',
+          eventLabel: 'Intercambio de Navidad',
+        })),
+      ]);
 
       if (participantsRes.error) throw new Error(participantsRes.error.message);
       if (relationshipsRes.error) throw new Error(relationshipsRes.error.message);
@@ -137,6 +153,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (exclusionsRes.error) throw new Error(exclusionsRes.error.message);
       if (claimsRes.error) throw new Error(claimsRes.error.message);
       if (settingsRes.error) throw new Error(settingsRes.error.message);
+
+      const pRows = participantsRes.data ?? [];
+      const idsWithImages = await listParticipantIdsWithImages(
+        supabase,
+        pRows.map((p) => p.id),
+      ).catch(() => new Set<string>());
 
       const settingsRow = settingsRes.data ?? {
         budget_min: 10000,
@@ -146,9 +168,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       };
 
       res.status(200).json({
-        participants: (participantsRes.data ?? []).map((p) => ({
+        participants: pRows.map((p) => ({
           id: p.id,
           name: p.name,
+          hasWish: Boolean((p.wish ?? '').trim().length > 0 || idsWithImages.has(p.id)),
           createdAt: p.created_at,
         })),
         relationships: (relationshipsRes.data ?? []).map((r) => ({
@@ -174,6 +197,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           budgetMax: settingsRow.budget_max,
           currency: settingsRow.currency,
           drawnAt: settingsRow.drawn_at,
+          eventDate: eventMeta.eventDate,
+          eventLabel: eventMeta.eventLabel,
         },
         hasDraw: Boolean(settingsRow.drawn_at),
       });
@@ -429,7 +454,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     // 7. PUT /api/admin/settings
     if (route === 'settings' && req.method === 'PUT') {
-      const { budgetMin, budgetMax, currency } = updateSettingsSchema.parse(getRequestBody(req));
+      const { budgetMin, budgetMax, currency, eventDate, eventLabel } = updateSettingsSchema.parse(
+        getRequestBody(req),
+      );
       const { data, error } = await supabase
         .from('settings')
         .upsert(
@@ -440,6 +467,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         .single();
 
       if (error || !data) throw new Error(error?.message ?? 'Error al guardar ajustes.');
+
+      let savedEvent = await getEventMetadata(supabase).catch(() => ({
+        eventDate: '2026-12-24',
+        eventLabel: 'Intercambio de Navidad',
+      }));
+      if (eventDate || eventLabel !== undefined) {
+        savedEvent = await saveEventMetadata(supabase, {
+          eventDate: eventDate ?? savedEvent.eventDate,
+          eventLabel: eventLabel ?? savedEvent.eventLabel,
+        });
+      }
+
       res.status(200).json({
         ok: true,
         settings: {
@@ -447,6 +486,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           budgetMax: data.budget_max,
           currency: data.currency,
           drawnAt: data.drawn_at,
+          eventDate: savedEvent.eventDate,
+          eventLabel: savedEvent.eventLabel,
         },
       });
       return;
