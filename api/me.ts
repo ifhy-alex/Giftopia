@@ -31,7 +31,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       })),
     ]);
 
-    const myFiles = await listParticipantImages(supabase, me.id).catch(() => []);
+    const [myFiles, allParticipantsRes, myExclusionsRes] = await Promise.all([
+      listParticipantImages(supabase, me.id).catch(() => []),
+      supabase.from('participants').select('id, name'),
+      supabase.from('exclusions').select('receiver_id').eq('giver_id', me.id),
+    ]);
+
+    const excludedReceiverIds = new Set(
+      (myExclusionsRes.data ?? []).map((e) => e.receiver_id),
+    );
+    const possibleRecipients = (allParticipantsRes.data ?? [])
+      .filter((p) => p.id !== me.id && !excludedReceiverIds.has(p.id))
+      .map((p) => p.name);
+
     const wishImages = myFiles.map((fileName) => ({
       fileName,
       url: `/api/me/wish?slot=self&img=${encodeURIComponent(fileName)}`,
@@ -54,6 +66,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       wishImages,
       eventDate: eventMeta.eventDate,
       eventLabel: eventMeta.eventLabel,
+      possibleRecipients,
       recipient: me.recipient
         ? {
             ...me.recipient,

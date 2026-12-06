@@ -17,6 +17,18 @@ const DEMO_DATA: MeResponse = {
   eventLabel: 'Intercambio de Navidad',
   drawn: true,
   drawnAt: new Date().toISOString(),
+  possibleRecipients: [
+    'Elida',
+    'Álvaro',
+    'Kattia',
+    'Alexander',
+    'Ericka',
+    'Daniel',
+    'Karen',
+    'Leo',
+    'Mauricio',
+    'Sebastián',
+  ],
   recipient: {
     name: 'Sebastián',
     wish: 'Un termo para el café o algo de https://www.amazon.com/dp/B08N5WRWNW y chocolates oscuros',

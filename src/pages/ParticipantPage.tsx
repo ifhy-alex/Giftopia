@@ -22,8 +22,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CountdownBadge } from '../components/CountdownBadge';
 import { LinkifiedText } from '../components/LinkifiedText';
 import { PageShell } from '../components/PageShell';
-import { ScrambleText } from '../components/ScrambleText';
 import { SecretEnvelope } from '../components/SecretEnvelope';
+import { VerticalNameReel } from '../components/VerticalNameReel';
 import type { MeResponse, WishImage } from '../types';
 import { compressGiftImage } from '../utils/compress-image';
 import {
@@ -165,6 +165,7 @@ export function ParticipantView({
   onManualRefresh,
 }: ParticipantViewProps) {
   const [revealed, setRevealed] = useState(false);
+  const [reelSettled, setReelSettled] = useState(false);
   const [confetti, setConfetti] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
@@ -180,7 +181,12 @@ export function ParticipantView({
   const progress = Math.min(100, Math.round((wish.length / MAX_WISH_LENGTH) * 100));
 
   const handleOpen = () => {
+    setReelSettled(false);
     setRevealed(true);
+  };
+
+  const handleReelSettled = () => {
+    setReelSettled(true);
     setConfetti((c) => c + 1);
   };
 
@@ -253,16 +259,20 @@ export function ParticipantView({
       <section className="mt-11" aria-label="Tu amigo secreto">
         <SecretEnvelope open={revealed} locked={!recipient} onOpen={handleOpen}>
           <div className="flex h-full flex-col items-center text-center">
-            <p className="label text-ink/60">tu amigo secreto es</p>
-            <p className="mt-1 break-words font-display text-3xl font-extrabold leading-none tracking-tight">
-              <ScrambleText text={recipient?.name ?? '???'} active={revealed} />
+            <p className="label text-ink/60">
+              {revealed && !reelSettled ? 'girando posibles...' : 'tu amigo secreto es'}
             </p>
-            <span
-              className="mt-2 inline-block animate-stamp rounded-md border-[3px] border-tomato px-2 py-0.5 font-display text-xs font-extrabold uppercase tracking-widest text-tomato [animation-delay:1.6s]"
-              style={revealed ? undefined : { visibility: 'hidden' }}
-            >
-              secreto
-            </span>
+            <VerticalNameReel
+              winner={recipient?.name ?? '???'}
+              candidates={data.possibleRecipients}
+              active={revealed}
+              onSettled={handleReelSettled}
+            />
+            {reelSettled && (
+              <span className="mt-2 inline-block animate-stamp rounded-md border-[3px] border-tomato px-2 py-0.5 font-display text-xs font-extrabold uppercase tracking-widest text-tomato">
+                secreto
+              </span>
+            )}
           </div>
         </SecretEnvelope>
 
@@ -280,8 +290,8 @@ export function ParticipantView({
           </div>
         )}
 
-        {recipient && revealed && (
-          <div className="animate-rise [animation-delay:0.35s]">
+        {recipient && revealed && reelSettled && (
+          <div className="animate-rise">
             <div
               onClick={onAcknowledgeRecipientWish}
               className={`relative mx-auto mt-10 max-w-md -rotate-1 border-2 border-coal p-5 pt-6 text-coal shadow-[4px_4px_0_0_#1B1A17] transition-colors ${
@@ -332,7 +342,10 @@ export function ParticipantView({
               </span>
               <button
                 type="button"
-                onClick={() => setRevealed(false)}
+                onClick={() => {
+                  setRevealed(false);
+                  setReelSettled(false);
+                }}
                 className="btn btn-card btn-sm"
               >
                 <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />

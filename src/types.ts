@@ -62,6 +62,7 @@ export interface MeResponse {
   eventLabel: string;
   drawn: boolean;
   drawnAt: string | null;
+  possibleRecipients?: string[];
   recipient: {
     name: string;
     wish: string | null;
