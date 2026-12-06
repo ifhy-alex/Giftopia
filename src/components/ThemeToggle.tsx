@@ -8,42 +8,34 @@ export function ThemeToggle() {
   });
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (dark) {
-      root.classList.add('dark');
-      try {
-        localStorage.setItem('giftopia-theme', 'dark');
-      } catch {
-        // ignore storage errors
-      }
-    } else {
-      root.classList.remove('dark');
-      try {
-        localStorage.setItem('giftopia-theme', 'light');
-      } catch {
-        // ignore storage errors
-      }
+    document.documentElement.classList.toggle('dark', dark);
+    try {
+      localStorage.setItem('giftopia-theme', dark ? 'dark' : 'light');
+    } catch {
+      // ignorar errores de almacenamiento
     }
   }, [dark]);
 
   return (
     <button
       type="button"
-      onClick={() => setDark((prev) => !prev)}
+      role="switch"
+      aria-checked={dark}
       aria-label={dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-      title={dark ? 'Modo claro' : 'Modo oscuro'}
-      className="group relative inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl border border-stone-200/90 bg-white/90 text-stone-700 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:text-amber-600 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800/90 dark:text-amber-300 dark:hover:border-amber-500/50"
+      onClick={() => setDark((prev) => !prev)}
+      className="relative h-9 w-[4.25rem] shrink-0 rounded-full border-2 border-ink bg-mustard shadow-brut-sm transition-colors dark:bg-cobalt"
     >
-      <Sun
-        className={`h-5 w-5 transition-all duration-300 ${
-          dark ? 'rotate-0 scale-100 opacity-100' : 'rotate-90 scale-0 opacity-0'
-        } absolute`}
-      />
-      <Moon
-        className={`h-5 w-5 transition-all duration-300 ${
-          dark ? '-rotate-90 scale-0 opacity-0' : 'rotate-0 scale-100 opacity-100'
-        } absolute`}
-      />
+      <span
+        className={`absolute left-0.5 top-0.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink bg-card text-ink transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+          dark ? 'translate-x-8' : 'translate-x-0'
+        }`}
+      >
+        {dark ? (
+          <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+        )}
+      </span>
     </button>
   );
 }

@@ -1,5 +1,5 @@
 {
-  "name": "giftopia-amigo-secreto",
+  "name": "christmas-mystery",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
+    "@tanstack/react-query": "^5.108.5",
     "jose": "^6.0.10",
     "lucide-react": "^0.475.0",
     "react": "^18.3.1",

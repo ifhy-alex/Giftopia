@@ -1,15 +1,12 @@
 import 'dotenv/config';
-import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import {
   SEED_BUDGET,
+  SEED_COUPLES,
   SEED_PARTICIPANTS,
+  SEED_RELATIONSHIPS,
   buildSeedExclusions,
 } from '../lib/seed-data.js';
-
-function generateToken(): string {
-  return crypto.randomBytes(16).toString('base64url');
-}
 
 async function main(): Promise<void> {
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -26,9 +23,9 @@ async function main(): Promise<void> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  console.log('Iniciando seed idempotente de Amigo Secreto...');
+  console.log('Iniciando seed idempotente de Christmas Mystery...');
 
-  // 1. Insertar participantes sin sobrescribir tokens ni deseos existentes
+  // 1. Insertar participantes faltantes sin sobrescribir deseos ni reclamos existentes
   const { data: existingParticipants, error: fetchError } = await supabase
     .from('participants')
     .select('id, name');
@@ -43,7 +40,6 @@ async function main(): Promise<void> {
   if (missingParticipants.length > 0) {
     const rows = missingParticipants.map((name) => ({
       name,
-      token: generateToken(),
       wish: '',
     }));
 
@@ -67,7 +63,50 @@ async function main(): Promise<void> {
 
   const idByName = new Map(allParticipants.map((p) => [p.name, p.id]));
 
-  // 3. Expandir e insertar exclusiones de forma idempotente
+  // 3. Sincronizar parejas (couples)
+  const coupleRows = SEED_COUPLES.map(({ aName, bName }) => {
+    const aId = idByName.get(aName);
+    const bId = idByName.get(bName);
+    if (!aId || !bId) {
+      throw new Error(`No se encontró ID para la pareja ${aName} - ${bName}`);
+    }
+    return { a_id: aId, b_id: bId };
+  });
+
+  const { error: couplesError } = await supabase
+    .from('couples')
+    .upsert(coupleRows, { onConflict: 'a_id,b_id', ignoreDuplicates: true });
+
+  if (couplesError) {
+    throw new Error(`Error al insertar parejas: ${couplesError.message}`);
+  }
+  console.log(`Parejas sincronizadas: ${coupleRows.length}.`);
+
+  // 4. Sincronizar relaciones del árbol genealógico (relationships)
+  const relationshipRows = SEED_RELATIONSHIPS.map(({ parentName, childName, kind, sortOrder }) => {
+    const parentId = idByName.get(parentName);
+    const childId = idByName.get(childName);
+    if (!parentId || !childId) {
+      throw new Error(`No se encontró ID para la relación ${parentName} -> ${childName}`);
+    }
+    return {
+      parent_id: parentId,
+      child_id: childId,
+      kind,
+      sort_order: sortOrder,
+    };
+  });
+
+  const { error: relError } = await supabase
+    .from('relationships')
+    .upsert(relationshipRows, { onConflict: 'parent_id,child_id' });
+
+  if (relError) {
+    throw new Error(`Error al sincronizar relaciones: ${relError.message}`);
+  }
+  console.log(`Relaciones del árbol sincronizadas: ${relationshipRows.length}.`);
+
+  // 5. Expandir e insertar exclusiones de forma idempotente
   const namedExclusions = buildSeedExclusions();
   const exclusionRows = namedExclusions.map(({ giverName, receiverName }) => {
     const giverId = idByName.get(giverName);
@@ -87,7 +126,7 @@ async function main(): Promise<void> {
   }
   console.log(`Exclusiones sincronizadas: ${exclusionRows.length} pares dirigidos.`);
 
-  // 4. Configurar presupuesto (₡10 000 a ₡15 000 CRC) preservando drawn_at si ya existe
+  // 6. Configurar presupuesto (₡10 000 a ₡15 000 CRC) preservando drawn_at
   const { data: existingSettings, error: settingsFetchError } = await supabase
     .from('settings')
     .select('id, drawn_at')
@@ -126,7 +165,7 @@ async function main(): Promise<void> {
   console.log(
     `Presupuesto configurado: ₡${SEED_BUDGET.min.toLocaleString('es-CR')} a ₡${SEED_BUDGET.max.toLocaleString('es-CR')} (${SEED_BUDGET.currency}).`,
   );
-  console.log('Seed completado con éxito. (Por seguridad, ningún token fue impreso en consola.)');
+  console.log('Seed de Christmas Mystery completado con éxito.');
 }
 
 main().catch((err: unknown) => {

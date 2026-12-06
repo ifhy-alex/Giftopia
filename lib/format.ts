@@ -27,3 +27,14 @@ export function formatDateTimeEs(isoDate: string): string {
     return isoDate;
   }
 }
+
+export function formatRelativeAgoEs(timestampMs: number, nowMs = Date.now()): string {
+  if (!timestampMs) return 'recién';
+  const diffSec = Math.max(0, Math.floor((nowMs - timestampMs) / 1000));
+  if (diffSec < 8) return 'hace unos segundos';
+  if (diffSec < 60) return `hace ${diffSec} s`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `hace ${diffMin} min`;
+  const diffHours = Math.floor(diffMin / 60);
+  return `hace ${diffHours} h`;
+}

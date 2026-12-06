@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { ZodError } from 'zod';
+import { ClaimServiceError } from '../../lib/claim-service.js';
 import { isAdminAuthenticated } from './auth.js';
 
 function normalizeOrigin(origin: string): string {
@@ -26,7 +27,6 @@ function getAllowedOrigins(req: VercelRequest): Set<string> {
 
 /**
  * Aplica cabeceras de seguridad y CORS cerrado al propio dominio.
- * Devuelve false si la petición fue bloqueada o respondida (OPTIONS).
  */
 export function enforceSameOriginCors(
   req: VercelRequest,
@@ -102,6 +102,14 @@ export function getClientIp(req: VercelRequest): string {
 }
 
 export function handleApiError(res: VercelResponse, err: unknown): void {
+  if (err instanceof ClaimServiceError) {
+    if (err.retryAfterSeconds) {
+      res.setHeader('Retry-After', String(err.retryAfterSeconds));
+    }
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
+
   if (err instanceof ZodError) {
     const firstIssue = err.issues[0];
     res.status(400).json({
@@ -110,7 +118,7 @@ export function handleApiError(res: VercelResponse, err: unknown): void {
     return;
   }
 
-  // Nunca loguear tokens ni secretos; solo el mensaje genérico de error
+  // Nunca loguear tokens ni códigos de recuperación
   const message = err instanceof Error ? err.message : 'Error interno del servidor.';
   console.error('[API Error]', message);
   res.status(500).json({ error: 'Ocurrió un error inesperado en el servidor.' });

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -7,7 +7,6 @@ interface ConfirmDialogProps {
   description: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  danger?: boolean;
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -19,7 +18,6 @@ export function ConfirmDialog({
   description,
   confirmLabel = 'Confirmar',
   cancelLabel = 'Cancelar',
-  danger = true,
   busy = false,
   onConfirm,
   onCancel,
@@ -27,9 +25,7 @@ export function ConfirmDialog({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) {
-        onCancel();
-      }
+      if (e.key === 'Escape' && !busy) onCancel();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -39,69 +35,38 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/60 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-coal/70 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
       aria-describedby="confirm-dialog-desc"
     >
-      <div className="animate-pop-in w-full max-w-md rounded-[1.75rem] border border-stone-200 bg-white p-6 shadow-2xl sm:p-7 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3.5">
-            <div
-              className={`mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
-                danger
-                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
-                  : 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
-              }`}
-            >
-              <AlertTriangle className="h-5 w-5" />
-            </div>
-            <div>
-              <h2
-                id="confirm-dialog-title"
-                className="font-display text-lg font-bold text-stone-900 dark:text-white"
-              >
-                {title}
-              </h2>
-              <p
-                id="confirm-dialog-desc"
-                className="mt-1.5 text-sm leading-relaxed text-stone-600 dark:text-slate-300"
-              >
-                {description}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            aria-label="Cerrar diálogo"
-            className="rounded-xl p-1.5 text-stone-400 transition hover:bg-stone-100 hover:text-stone-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+      <div className="card-brut relative w-full max-w-md animate-pop bg-mustard p-6 pt-8 text-coal shadow-brut-xl">
+        <span className="tape left-1/2 -ml-10 -top-3 -rotate-3 bg-card/90" />
 
-        <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            className="btn-secondary px-5 py-2.5 text-sm"
-          >
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={busy}
+          aria-label="Cerrar diálogo"
+          className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg border-2 border-ink bg-card text-ink transition hover:rotate-90"
+        >
+          <X className="h-4 w-4" />
+        </button>
+
+        <p className="label text-coal/70">Ojo con esto</p>
+        <h2 id="confirm-dialog-title" className="mt-1 text-3xl font-extrabold leading-none">
+          {title}
+        </h2>
+        <p id="confirm-dialog-desc" className="mt-3 text-sm font-medium leading-relaxed">
+          {description}
+        </p>
+
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button type="button" onClick={onCancel} disabled={busy} className="btn btn-card">
             {cancelLabel}
           </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={busy}
-            className={`inline-flex items-center justify-center rounded-2xl px-5 py-2.5 text-sm font-bold text-white shadow-md transition active:scale-[0.98] disabled:opacity-50 ${
-              danger
-                ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500'
-                : 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500'
-            }`}
-          >
+          <button type="button" onClick={onConfirm} disabled={busy} className="btn btn-tomato">
             {busy ? 'Procesando...' : confirmLabel}
           </button>
         </div>

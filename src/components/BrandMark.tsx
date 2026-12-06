@@ -6,51 +6,58 @@ interface BrandMarkProps {
 }
 
 export function BrandMark({ subtitle, to = '/' }: BrandMarkProps) {
-  const content = (
-    <div className="group inline-flex items-center gap-3">
-      <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 via-rose-600 to-pink-700 text-white shadow-[0_8px_20px_-4px_rgba(225,29,72,0.5)] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105">
-        {/* Caja de regalo ilustrada */}
-        <svg className="h-6 w-6" viewBox="0 0 32 32" fill="none">
-          <rect x="5" y="14" width="22" height="14" rx="3" fill="#FFF1F2" />
-          <rect x="3.5" y="10" width="25" height="5.5" rx="2" fill="#FFE4E6" />
-          <rect x="14.25" y="10" width="3.5" height="18" fill="#E11D48" />
-          <path
-            d="M16 10C12.5 10 8.5 8.5 8.5 5.8C8.5 4 10.2 3 11.8 3C14 3 15.4 5.8 16 10Z"
-            stroke="#FDE68A"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M16 10C19.5 10 23.5 8.5 23.5 5.8C23.5 4 21.8 3 20.2 3C18 3 16.6 5.8 16 10Z"
-            stroke="#FDE68A"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-          />
-        </svg>
-        <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-400 text-[9px] font-black text-amber-950 shadow-sm">
-          ✦
-        </span>
-      </div>
-
-      <div>
-        <div className="flex items-baseline gap-1.5">
-          <span className="font-display text-xl font-bold tracking-tight text-stone-900 dark:text-white">
-            Giftopia
-          </span>
-          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
-            Amigo Secreto
-          </span>
-        </div>
-        {subtitle && (
-          <p className="text-xs font-medium text-stone-500 dark:text-slate-400">{subtitle}</p>
-        )}
-      </div>
-    </div>
-  );
-
   return (
-    <Link to={to} className="rounded-2xl">
-      {content}
+    <Link to={to} className="group inline-flex items-center gap-2.5">
+      <svg
+        className="h-11 w-11 shrink-0 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105"
+        viewBox="0 0 44 44"
+        fill="none"
+        aria-hidden="true"
+      >
+        {/* Pino navideño estilizado sobre sello */}
+        <rect
+          x="3"
+          y="5"
+          width="38"
+          height="36"
+          rx="10"
+          strokeWidth="2.5"
+          className="fill-mint stroke-ink"
+        />
+        <polygon
+          points="22,9 33,24 27,24 35,34 9,34 17,24 11,24"
+          strokeWidth="2.3"
+          strokeLinejoin="round"
+          className="fill-[#2F855A] stroke-ink"
+        />
+        <rect
+          x="19.5"
+          y="34"
+          width="5"
+          height="4.5"
+          strokeWidth="2"
+          className="fill-mustard stroke-ink"
+        />
+        <circle cx="22" cy="8.5" r="3" strokeWidth="2" className="fill-mustard stroke-ink" />
+        <circle cx="19" cy="22" r="1.7" className="fill-tomato" />
+        <circle cx="25.5" cy="29" r="1.7" className="fill-mustard" />
+      </svg>
+
+      <span className="leading-none">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-display text-xl font-extrabold tracking-tight sm:text-2xl">
+            Christmas Mystery
+          </span>
+          <span className="hidden -rotate-2 rounded-md border-2 border-ink bg-mustard px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-coal shadow-brut-sm sm:inline-block">
+            familia
+          </span>
+        </span>
+        {subtitle && (
+          <span className="mt-1 block font-mono text-[10px] font-bold uppercase tracking-widest text-ink/55">
+            {subtitle}
+          </span>
+        )}
+      </span>
     </Link>
   );
 }

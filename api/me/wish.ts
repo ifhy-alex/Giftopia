@@ -1,5 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { updateWishSchema } from '../../lib/validation.js';
+import { createClaimService, createSupabaseClaimStore } from '../../lib/claim-service.js';
+import { updateMyWishSchema } from '../../lib/validation.js';
+import { getParticipantSessionToken } from '../_lib/auth.js';
 import { enforceSameOriginCors, getRequestBody, handleApiError } from '../_lib/http.js';
 import { getSupabaseAdmin } from '../_lib/supabase.js';
 
@@ -9,26 +11,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   try {
-    const { token, wish } = updateWishSchema.parse(getRequestBody(req));
+    // SEGURIDAD: Identificar a la persona SOLO por la cookie httpOnly de sesión.
+    const sessionToken = getParticipantSessionToken(req);
+    const { wish } = updateMyWishSchema.parse(getRequestBody(req));
+
     const supabase = getSupabaseAdmin();
+    const service = createClaimService(createSupabaseClaimStore(supabase));
 
-    const { data, error } = await supabase
-      .from('participants')
-      .update({ wish })
-      .eq('token', token)
-      .select('id, wish')
-      .maybeSingle();
-
-    if (error) {
-      throw new Error('No se pudo guardar el regalo deseado.');
-    }
-
-    if (!data) {
-      res.status(404).json({ error: 'Enlace personal no encontrado.' });
-      return;
-    }
-
-    res.status(200).json({ ok: true, wish: data.wish });
+    const updated = await service.updateMyWish(sessionToken, wish);
+    res.status(200).json(updated);
   } catch (err) {
     handleApiError(res, err);
   }

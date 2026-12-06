@@ -17,14 +17,7 @@ interface Particle {
   shape: 'rect' | 'circle';
 }
 
-const FESTIVE_COLORS = [
-  '#E11D48', // carmesí
-  '#FB7185', // rosa vivo
-  '#F59E0B', // dorado
-  '#FBBF24', // champán
-  '#10B981', // pino esmeralda
-  '#FFF1F2', // marfil rosado
-];
+const FESTIVE_COLORS = ['#FF4B2B', '#FFC21A', '#2B4BFF', '#6FD9AE', '#FF9ECB', '#1B1A17'];
 
 export function ConfettiBurst({ trigger }: ConfettiBurstProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);

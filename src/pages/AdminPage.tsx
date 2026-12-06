@@ -1,33 +1,45 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowLeftRight,
   ArrowRight,
-  Ban,
   Check,
   CheckCircle2,
-  Coins,
   Copy,
+  Eye,
   EyeOff,
-  Link2,
+  Heart,
+  KeyRound,
   Loader2,
   Lock,
   LogOut,
   MessageCircle,
   Plus,
   Search,
-  Shuffle,
-  Sparkles,
-  Users,
+  Trees,
+  Unlock,
   X,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
-import { AmbientBackdrop } from '../components/AmbientBackdrop';
 import { BrandMark } from '../components/BrandMark';
 import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { CountUp } from '../components/CountUp';
+import { Doodles } from '../components/Doodles';
+import { PageShell } from '../components/PageShell';
+import { Reveal } from '../components/Reveal';
 import { ThemeToggle } from '../components/ThemeToggle';
 import type { AdminState } from '../types';
+import { avatarClass, initials } from '../utils';
 import { formatBudgetRange, formatDateTimeEs } from '../../lib/format';
 
 interface DisplayExclusion {
@@ -43,33 +55,67 @@ interface PendingConfirm {
   title: string;
   description: string;
   confirmLabel: string;
-  danger?: boolean;
   action: () => Promise<void>;
 }
 
-const AVATAR_GRADIENTS = [
-  'from-rose-500 to-pink-600',
-  'from-amber-500 to-orange-600',
-  'from-emerald-500 to-teal-600',
-  'from-violet-500 to-purple-600',
-  'from-sky-500 to-indigo-600',
-];
-
-function getAvatarGradient(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i += 1) {
-    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  }
-  return AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length] ?? AVATAR_GRADIENTS[0]!;
+interface PanelProps {
+  n: string;
+  title: string;
+  color: string;
+  count?: ReactNode;
+  delay?: number;
+  children: ReactNode;
 }
 
-function getInitials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('');
+function Panel({ n, title, color, count, delay = 0, children }: PanelProps) {
+  return (
+    <Reveal delay={delay} className="h-full">
+      <section className="card-brut relative h-full overflow-hidden">
+        <header
+          className={`flex items-center justify-between gap-3 border-b-2 border-ink px-5 py-3 text-coal ${color}`}
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-ink bg-card font-display text-lg font-extrabold text-ink">
+              {n}
+            </span>
+            <h2 className="text-xl font-extrabold leading-none sm:text-2xl">{title}</h2>
+          </div>
+          {count !== undefined && (
+            <span className="rounded-full border-2 border-ink bg-card px-2.5 py-0.5 font-mono text-xs font-bold text-ink">
+              {count}
+            </span>
+          )}
+        </header>
+        <div className="p-5">{children}</div>
+      </section>
+    </Reveal>
+  );
+}
+
+function ShuffleLoader() {
+  return (
+    <span className="inline-flex items-end gap-1" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <svg
+          key={i}
+          viewBox="0 0 24 18"
+          className="h-5 w-6 animate-bob"
+          style={{ animationDelay: `${i * 130}ms` }}
+        >
+          <rect
+            x="1"
+            y="1"
+            width="22"
+            height="16"
+            rx="2"
+            strokeWidth="2"
+            className="fill-card stroke-current"
+          />
+          <path d="M1 3 L12 11 L23 3" fill="none" strokeWidth="2" className="stroke-current" />
+        </svg>
+      ))}
+    </span>
+  );
 }
 
 export function AdminPage() {
@@ -77,24 +123,38 @@ export function AdminPage() {
     'checking',
   );
   const [state, setState] = useState<AdminState | null>(null);
-  const [confettiTrigger, setConfettiTrigger] = useState(0);
+  const [confetti, setConfetti] = useState(0);
+  const loadedOnce = useRef(false);
 
-  // Login form
+  // Login
   const [password, setPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Global feedback banner
+  // Aviso global
   const [banner, setBanner] = useState<{
     type: 'success' | 'error' | 'warning';
     text: string;
   } | null>(null);
 
-  // Participants form
+  // Enlace universal
+  const [copiedUniversal, setCopiedUniversal] = useState(false);
+
+  // Participantes
   const [newNames, setNewNames] = useState('');
   const [addingParticipants, setAddingParticipants] = useState(false);
 
-  // Exclusions form
+  // Árbol (relaciones y parejas)
+  const [treeTab, setTreeTab] = useState<'rel' | 'couple'>('rel');
+  const [relParentId, setRelParentId] = useState('');
+  const [relChildId, setRelChildId] = useState('');
+  const [relKind, setRelKind] = useState<'parent' | 'step'>('parent');
+  const [relOrder, setRelOrder] = useState('1');
+  const [coupleAId, setCoupleAId] = useState('');
+  const [coupleBId, setCoupleBId] = useState('');
+  const [savingTreeEdge, setSavingTreeEdge] = useState(false);
+
+  // Exclusiones
   const [exclusionMode, setExclusionMode] = useState<'pair' | 'group'>('pair');
   const [giverId, setGiverId] = useState('');
   const [receiverId, setReceiverId] = useState('');
@@ -102,25 +162,31 @@ export function AdminPage() {
   const [groupSelectedIds, setGroupSelectedIds] = useState<string[]>([]);
   const [savingExclusion, setSavingExclusion] = useState(false);
 
-  // Settings form
+  // Presupuesto
   const [budgetMin, setBudgetMin] = useState('10000');
   const [budgetMax, setBudgetMax] = useState('15000');
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Draw state
+  // Sorteo y claims
   const [runningDraw, setRunningDraw] = useState(false);
+  const [claimSearch, setClaimSearch] = useState('');
 
-  // Links search & copy feedback
-  const [linkSearch, setLinkSearch] = useState('');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  // Modal de código regenerado (entrega privada al familiar)
+  const [regeneratedModal, setRegeneratedModal] = useState<{
+    participantId: string;
+    participantName: string;
+    recoveryCode: string;
+  } | null>(null);
+  const [copiedRegen, setCopiedRegen] = useState<'code' | 'link' | null>(null);
 
-  // Confirmation modal
+  // Confirmación
   const [confirmState, setConfirmState] = useState<PendingConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
 
   const loadAdminState = useCallback(async () => {
     try {
       const data = await api.getAdminState();
+      loadedOnce.current = true;
       setState(data);
       setBudgetMin(String(data.settings.budgetMin));
       setBudgetMax(String(data.settings.budgetMax));
@@ -129,15 +195,13 @@ export function AdminPage() {
       if (err instanceof ApiError && err.status === 401) {
         setAuthStatus('unauthenticated');
         setState(null);
+        return;
+      }
+      const msg = err instanceof ApiError ? err.message : 'No se pudo conectar con el servidor.';
+      if (!loadedOnce.current) {
+        setLoginError(msg);
+        setAuthStatus('unauthenticated');
       } else {
-        const msg = err instanceof ApiError ? err.message : 'No se pudo conectar con el servidor.';
-        setAuthStatus((prev) => {
-          if (prev === 'checking') {
-            setLoginError(msg);
-            return 'unauthenticated';
-          }
-          return prev;
-        });
         setBanner({ type: 'error', text: msg });
       }
     }
@@ -149,35 +213,37 @@ export function AdminPage() {
 
   const participantById = useMemo(() => {
     const map = new Map<string, string>();
-    for (const p of state?.participants ?? []) {
-      map.set(p.id, p.name);
-    }
+    for (const p of state?.participants ?? []) map.set(p.id, p.name);
     return map;
   }, [state?.participants]);
 
+  const claimByParticipantId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of state?.claims ?? []) map.set(c.participantId, c.claimedAt);
+    return map;
+  }, [state?.claims]);
+
   const displayExclusions = useMemo<DisplayExclusion[]>(() => {
     if (!state) return [];
-    const directedSet = new Set(state.exclusions.map((e) => `${e.giverId}=>${e.receiverId}`));
+    const directed = new Set(state.exclusions.map((e) => `${e.giverId}=>${e.receiverId}`));
     const handled = new Set<string>();
     const list: DisplayExclusion[] = [];
 
     for (const ex of state.exclusions) {
-      const forwardKey = `${ex.giverId}=>${ex.receiverId}`;
-      const reverseKey = `${ex.receiverId}=>${ex.giverId}`;
-      if (handled.has(forwardKey)) continue;
+      const forward = `${ex.giverId}=>${ex.receiverId}`;
+      const reverse = `${ex.receiverId}=>${ex.giverId}`;
+      if (handled.has(forward)) continue;
 
-      const isBidirectional = directedSet.has(reverseKey);
-      handled.add(forwardKey);
-      if (isBidirectional) {
-        handled.add(reverseKey);
-      }
+      const both = directed.has(reverse);
+      handled.add(forward);
+      if (both) handled.add(reverse);
 
       const gName = participantById.get(ex.giverId) ?? '?';
       const rName = participantById.get(ex.receiverId) ?? '?';
 
-      if (isBidirectional && gName.localeCompare(rName, 'es') > 0) {
+      if (both && gName.localeCompare(rName, 'es') > 0) {
         list.push({
-          key: reverseKey,
+          key: reverse,
           giverId: ex.receiverId,
           receiverId: ex.giverId,
           giverName: rName,
@@ -186,12 +252,12 @@ export function AdminPage() {
         });
       } else {
         list.push({
-          key: forwardKey,
+          key: forward,
           giverId: ex.giverId,
           receiverId: ex.receiverId,
           giverName: gName,
           receiverName: rName,
-          bidirectional: isBidirectional,
+          bidirectional: both,
         });
       }
     }
@@ -201,23 +267,25 @@ export function AdminPage() {
     );
   }, [state, participantById]);
 
-  const filteredLinks = useMemo(() => {
+  const filteredParticipantsForClaims = useMemo(() => {
     const list = state?.participants ?? [];
-    const q = linkSearch.trim().toLocaleLowerCase('es');
-    if (!q) return list;
-    return list.filter((p) => p.name.toLocaleLowerCase('es').includes(q));
-  }, [state?.participants, linkSearch]);
+    const q = claimSearch.trim().toLocaleLowerCase('es');
+    const filtered = q ? list.filter((p) => p.name.toLocaleLowerCase('es').includes(q)) : list;
+    // Mostrar primero los ya reclamados
+    return [...filtered].sort((a, b) => {
+      const aClaimed = claimByParticipantId.has(a.id) ? 0 : 1;
+      const bClaimed = claimByParticipantId.has(b.id) ? 0 : 1;
+      if (aClaimed !== bClaimed) return aClaimed - bClaimed;
+      return a.name.localeCompare(b.name, 'es');
+    });
+  }, [state?.participants, claimSearch, claimByParticipantId]);
 
-  const runWithDrawInvalidationConfirm = (
-    actionDescription: string,
-    action: () => Promise<void>,
-  ) => {
+  const withDrawInvalidationConfirm = (what: string, action: () => Promise<void>) => {
     if (state?.hasDraw) {
       setConfirmState({
-        title: '¿Invalidar el sorteo actual?',
-        description: `Ya existe un sorteo activo. Al ${actionDescription}, las asignaciones actuales se borrarán y tendrás que volver a realizar el sorteo.`,
-        confirmLabel: 'Continuar y borrar sorteo',
-        danger: true,
+        title: '¿Invalidar el sorteo?',
+        description: `Ya hay un sorteo activo. Al ${what}, las asignaciones actuales se borrarán y tendrás que volver a sortear.`,
+        confirmLabel: 'Sí, continuar',
         action,
       });
     } else {
@@ -255,17 +323,43 @@ export function AdminPage() {
     try {
       await api.logout();
     } finally {
+      loadedOnce.current = false;
       setAuthStatus('unauthenticated');
       setState(null);
       setBanner(null);
     }
   };
 
+  const universalUrl =
+    typeof window === 'undefined' ? '/' : `${window.location.origin}/`;
+
+  const copyUniversalLink = async () => {
+    try {
+      await navigator.clipboard.writeText(universalUrl);
+      setCopiedUniversal(true);
+      window.setTimeout(() => setCopiedUniversal(false), 2000);
+    } catch {
+      setBanner({ type: 'error', text: 'No se pudo copiar el enlace.' });
+    }
+  };
+
+  const universalWhatsAppUrl = () => {
+    const budget = state
+      ? formatBudgetRange(
+          state.settings.budgetMin,
+          state.settings.budgetMax,
+          state.settings.currency,
+        )
+      : '';
+    const msg = `🎄 ¡Bienvenidos a nuestro Christmas Mystery (Amigo Secreto familiar)! Presupuesto: ${budget}.\n\nEntra al árbol familiar, toca tu nombre para bloquearlo y escribe el regalo que deseas:\n${universalUrl}`;
+    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  };
+
   const handleAddParticipants = (e: FormEvent) => {
     e.preventDefault();
     if (!newNames.trim()) return;
 
-    runWithDrawInvalidationConfirm('agregar participantes', async () => {
+    withDrawInvalidationConfirm('agregar participantes', async () => {
       setAddingParticipants(true);
       setBanner(null);
       try {
@@ -276,15 +370,13 @@ export function AdminPage() {
         const parts: string[] = [];
         if (res.added.length > 0) {
           parts.push(
-            `Se ${res.added.length === 1 ? 'agregó 1 participante' : `agregaron ${res.added.length} participantes`}.`,
+            res.added.length === 1
+              ? 'Se agregó 1 participante.'
+              : `Se agregaron ${res.added.length} participantes.`,
           );
         }
-        if (res.skipped.length > 0) {
-          parts.push(`Ya existían: ${res.skipped.join(', ')}.`);
-        }
-        if (res.drawInvalidated) {
-          parts.push('El sorteo anterior fue invalidado.');
-        }
+        if (res.skipped.length > 0) parts.push(`Ya existían: ${res.skipped.join(', ')}.`);
+        if (res.drawInvalidated) parts.push('El sorteo anterior fue invalidado.');
         setBanner({
           type: res.drawInvalidated ? 'warning' : 'success',
           text: parts.join(' ') || 'Sin cambios.',
@@ -301,13 +393,11 @@ export function AdminPage() {
   };
 
   const handleDeleteParticipant = (id: string, name: string) => {
-    runWithDrawInvalidationConfirm(`eliminar a ${name}`, async () => {
+    withDrawInvalidationConfirm(`eliminar a ${name}`, async () => {
       setBanner(null);
       try {
         const res = await api.deleteParticipant(id);
         setGroupSelectedIds((prev) => prev.filter((item) => item !== id));
-        if (giverId === id) setGiverId('');
-        if (receiverId === id) setReceiverId('');
         await loadAdminState();
         setBanner({
           type: res.drawInvalidated ? 'warning' : 'success',
@@ -318,17 +408,86 @@ export function AdminPage() {
       } catch (err) {
         setBanner({
           type: 'error',
-          text: err instanceof ApiError ? err.message : 'No se pudo eliminar el participante.',
+          text: err instanceof ApiError ? err.message : 'No se pudo eliminar al participante.',
         });
       }
     });
+  };
+
+  const handleAddRelationship = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!relParentId || !relChildId || relParentId === relChildId) return;
+    setSavingTreeEdge(true);
+    setBanner(null);
+    try {
+      await api.addRelationship(relParentId, relChildId, relKind, Number(relOrder) || 0);
+      setRelChildId('');
+      await loadAdminState();
+      setBanner({ type: 'success', text: 'Relación del árbol guardada.' });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'No se pudo guardar la relación.',
+      });
+    } finally {
+      setSavingTreeEdge(false);
+    }
+  };
+
+  const handleDeleteRelationship = async (parentId: string, childId: string) => {
+    setBanner(null);
+    try {
+      await api.deleteRelationship(parentId, childId);
+      await loadAdminState();
+      setBanner({ type: 'success', text: 'Relación eliminada del árbol.' });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'No se pudo eliminar la relación.',
+      });
+    }
+  };
+
+  const handleAddCouple = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!coupleAId || !coupleBId || coupleAId === coupleBId) return;
+    setSavingTreeEdge(true);
+    setBanner(null);
+    try {
+      await api.addCouple(coupleAId, coupleBId);
+      setCoupleAId('');
+      setCoupleBId('');
+      await loadAdminState();
+      setBanner({ type: 'success', text: 'Pareja agregada al árbol.' });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'No se pudo guardar la pareja.',
+      });
+    } finally {
+      setSavingTreeEdge(false);
+    }
+  };
+
+  const handleDeleteCouple = async (aId: string, bId: string) => {
+    setBanner(null);
+    try {
+      await api.deleteCouple(aId, bId);
+      await loadAdminState();
+      setBanner({ type: 'success', text: 'Pareja eliminada del árbol.' });
+    } catch (err) {
+      setBanner({
+        type: 'error',
+        text: err instanceof ApiError ? err.message : 'No se pudo eliminar la pareja.',
+      });
+    }
   };
 
   const handleAddPairExclusion = (e: FormEvent) => {
     e.preventDefault();
     if (!giverId || !receiverId || giverId === receiverId) return;
 
-    runWithDrawInvalidationConfirm('agregar esta exclusión', async () => {
+    withDrawInvalidationConfirm('agregar esta exclusión', async () => {
       setSavingExclusion(true);
       setBanner(null);
       try {
@@ -340,7 +499,7 @@ export function AdminPage() {
           type: res.drawInvalidated ? 'warning' : 'success',
           text: res.drawInvalidated
             ? 'Exclusión agregada. El sorteo anterior fue invalidado.'
-            : 'Exclusión agregada correctamente.',
+            : 'Exclusión agregada.',
         });
       } catch (err) {
         setBanner({
@@ -357,7 +516,7 @@ export function AdminPage() {
     e.preventDefault();
     if (groupSelectedIds.length < 2) return;
 
-    runWithDrawInvalidationConfirm('agregar este grupo de exclusión', async () => {
+    withDrawInvalidationConfirm('agregar este grupo', async () => {
       setSavingExclusion(true);
       setBanner(null);
       try {
@@ -367,13 +526,13 @@ export function AdminPage() {
         setBanner({
           type: res.drawInvalidated ? 'warning' : 'success',
           text: res.drawInvalidated
-            ? `Grupo de exclusión guardado (${res.count} reglas). El sorteo anterior fue invalidado.`
-            : `Grupo de exclusión guardado (${res.count} reglas).`,
+            ? `Grupo guardado (${res.count} reglas). El sorteo anterior fue invalidado.`
+            : `Grupo guardado (${res.count} reglas).`,
         });
       } catch (err) {
         setBanner({
           type: 'error',
-          text: err instanceof ApiError ? err.message : 'No se pudo guardar el grupo de exclusión.',
+          text: err instanceof ApiError ? err.message : 'No se pudo guardar el grupo.',
         });
       } finally {
         setSavingExclusion(false);
@@ -382,7 +541,7 @@ export function AdminPage() {
   };
 
   const handleDeleteExclusion = (item: DisplayExclusion) => {
-    runWithDrawInvalidationConfirm(
+    withDrawInvalidationConfirm(
       `eliminar la exclusión entre ${item.giverName} y ${item.receiverName}`,
       async () => {
         setBanner(null);
@@ -410,11 +569,13 @@ export function AdminPage() {
     setSavingSettings(true);
     setBanner(null);
     try {
-      const minNum = Number(budgetMin);
-      const maxNum = Number(budgetMax);
-      await api.updateSettings(minNum, maxNum, state?.settings.currency ?? 'CRC');
+      await api.updateSettings(
+        Number(budgetMin),
+        Number(budgetMax),
+        state?.settings.currency ?? 'CRC',
+      );
       await loadAdminState();
-      setBanner({ type: 'success', text: 'Presupuesto actualizado correctamente.' });
+      setBanner({ type: 'success', text: 'Presupuesto actualizado.' });
     } catch (err) {
       setBanner({
         type: 'error',
@@ -431,10 +592,10 @@ export function AdminPage() {
     try {
       const res = await api.runDraw();
       await loadAdminState();
-      setConfettiTrigger((c) => c + 1);
+      setConfetti((c) => c + 1);
       setBanner({
         type: 'success',
-        text: `¡Sorteo realizado con éxito para ${res.participantCount} participantes! Ya puedes compartir los sobres personales.`,
+        text: `¡Sorteo ejecutado para ${res.participantCount} integrantes! Cada quien ya puede ver su amigo secreto en /yo.`,
       });
     } catch (err) {
       setBanner({
@@ -449,11 +610,10 @@ export function AdminPage() {
   const handleDrawClick = () => {
     if (state?.hasDraw) {
       setConfirmState({
-        title: '¿Volver a realizar el sorteo?',
+        title: '¿Sortear otra vez?',
         description:
-          'Esto reemplazará las asignaciones actuales por un nuevo sorteo aleatorio. Si ya compartiste los enlaces, las personas verán un nuevo amigo secreto.',
+          'Esto reemplazará las asignaciones actuales por un nuevo sorteo aleatorio para toda la familia.',
         confirmLabel: 'Sí, volver a sortear',
-        danger: true,
         action: executeDraw,
       });
     } else {
@@ -461,38 +621,59 @@ export function AdminPage() {
     }
   };
 
-  const getFullLink = (relativeLink: string): string => {
-    if (typeof window === 'undefined') return relativeLink;
-    return `${window.location.origin}${relativeLink}`;
+  const handleReleaseClick = (participantId: string, name: string) => {
+    setConfirmState({
+      title: `¿Liberar a ${name}?`,
+      description: `Se cerrará la sesión actual de ${name} y su tarjeta volverá a quedar libre en el árbol familiar para que pueda elegirse de nuevo. (Sus deseos y el sorteo se conservan).`,
+      confirmLabel: `Sí, liberar a ${name}`,
+      action: async () => {
+        setBanner(null);
+        try {
+          await api.releaseParticipant(participantId);
+          await loadAdminState();
+          setBanner({ type: 'warning', text: `${name} quedó libre nuevamente en el árbol.` });
+        } catch (err) {
+          setBanner({
+            type: 'error',
+            text: err instanceof ApiError ? err.message : 'No se pudo liberar el nombre.',
+          });
+        }
+      },
+    });
   };
 
-  const handleCopyLink = async (id: string, relativeLink: string) => {
-    const fullUrl = getFullLink(relativeLink);
+  const handleRegenerateClick = (participantId: string, name: string) => {
+    setConfirmState({
+      title: `¿Regenerar código de ${name}?`,
+      description: `El código de recuperación anterior de ${name} dejará de funcionar y se generará uno nuevo de 6 caracteres para que se lo entregues en privado.`,
+      confirmLabel: 'Sí, generar nuevo código',
+      action: async () => {
+        setBanner(null);
+        try {
+          const res = await api.regenerateCode(participantId);
+          setRegeneratedModal({
+            participantId: res.participantId,
+            participantName: res.participantName,
+            recoveryCode: res.recoveryCode,
+          });
+        } catch (err) {
+          setBanner({
+            type: 'error',
+            text: err instanceof ApiError ? err.message : 'No se pudo regenerar el código.',
+          });
+        }
+      },
+    });
+  };
+
+  const copyRegenValue = async (text: string, type: 'code' | 'link') => {
     try {
-      await navigator.clipboard.writeText(fullUrl);
-      setCopiedId(id);
-      window.setTimeout(() => {
-        setCopiedId((current) => (current === id ? null : current));
-      }, 2000);
+      await navigator.clipboard.writeText(text);
+      setCopiedRegen(type);
+      window.setTimeout(() => setCopiedRegen((c) => (c === type ? null : c)), 2000);
     } catch {
-      setBanner({
-        type: 'error',
-        text: 'No se pudo copiar al portapapeles. Copia el enlace manualmente.',
-      });
+      // ignore
     }
-  };
-
-  const getWhatsAppUrl = (name: string, relativeLink: string): string => {
-    const fullUrl = getFullLink(relativeLink);
-    const budgetText = state
-      ? formatBudgetRange(
-          state.settings.budgetMin,
-          state.settings.budgetMax,
-          state.settings.currency,
-        )
-      : '';
-    const message = `¡Hola ${name}! 🎁 Aquí tienes tu sobre secreto e intransferible para nuestro Amigo Secreto (presupuesto: ${budgetText}). Ábrelo para descubrir a quién le regalas y anotar tu carta de deseos:\n${fullUrl}`;
-    return `https://wa.me/?text=${encodeURIComponent(message)}`;
   };
 
   const toggleGroupMember = (id: string) => {
@@ -501,175 +682,206 @@ export function AdminPage() {
     );
   };
 
-  // Vista de carga inicial
   if (authStatus === 'checking') {
     return (
       <div className="relative flex min-h-screen items-center justify-center p-4">
-        <AmbientBackdrop />
-        <div className="gift-card animate-fade-up flex items-center gap-3.5 px-6 py-4">
-          <Loader2 className="h-5 w-5 animate-spin text-rose-600" />
-          <span className="text-sm font-semibold text-stone-700 dark:text-slate-200">
-            Verificando sesión...
-          </span>
+        <Doodles />
+        <div className="card-brut flex animate-pop items-center gap-3 px-6 py-4">
+          <Loader2 className="h-5 w-5 animate-spin text-tomato" aria-hidden="true" />
+          <span className="font-display text-lg font-extrabold">Verificando sesión...</span>
         </div>
       </div>
     );
   }
 
-  // Vista de login
   if (authStatus === 'unauthenticated') {
     return (
-      <div className="relative min-h-screen overflow-hidden px-4 py-6">
-        <AmbientBackdrop />
-
-        <header className="mx-auto flex max-w-md items-center justify-between">
-          <BrandMark />
-          <ThemeToggle />
-        </header>
-
-        <main className="gift-card animate-fade-up mx-auto mt-10 max-w-md p-7 sm:p-9">
-          <div className="wax-seal flex h-14 w-14 items-center justify-center rounded-2xl text-amber-950">
-            <Lock className="h-6 w-6" />
-          </div>
-
-          <h1 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-stone-900 dark:text-white">
-            Acceso de organizador
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-slate-300">
-            Ingresa tu clave privada para administrar participantes, exclusiones, presupuesto y
-            lanzar el sorteo.
-          </p>
-
-          <form onSubmit={handleLogin} className="mt-6 space-y-4">
-            <div>
-              <label
-                htmlFor="admin-password"
-                className="block text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-slate-300"
-              >
-                Contraseña
-              </label>
-              <input
-                id="admin-password"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-                className="input-festive mt-1.5"
-              />
+      <PageShell>
+        <main className="mx-auto max-w-md px-4 pb-16 pt-6">
+          <div className="card-brut relative animate-rise p-7 pt-9 shadow-brut-xl sm:p-9 sm:pt-10">
+            <span className="tape left-1/2 -ml-10 -top-3 -rotate-2" />
+            <div className="flex h-14 w-14 -rotate-6 items-center justify-center rounded-full border-2 border-ink bg-mustard text-coal shadow-brut-sm">
+              <Lock className="h-6 w-6" aria-hidden="true" />
             </div>
+            <h1 className="mt-5 text-5xl font-extrabold leading-[0.95] tracking-tight">
+              Panel del <span className="mark">organizador</span>
+            </h1>
+            <p className="mt-3 text-sm font-medium text-ink/70">
+              Administra el árbol familiar, exclusiones, presupuesto, sorteo y códigos de
+              recuperación sin ver los resultados.
+            </p>
 
-            {loginError && (
-              <div
-                role="alert"
-                className="animate-pop-in flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/60 dark:text-rose-200"
-              >
-                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
-                <span>{loginError}</span>
+            <form onSubmit={handleLogin} className="mt-6 space-y-4">
+              <div>
+                <label htmlFor="admin-password" className="label">
+                  Contraseña
+                </label>
+                <input
+                  id="admin-password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••••"
+                  className="field mt-1.5"
+                />
               </div>
-            )}
 
-            <button type="submit" disabled={loginLoading} className="btn-festive w-full">
-              {loginLoading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Abriendo panel...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  Entrar al panel
-                </>
+              {loginError && (
+                <div
+                  role="alert"
+                  className="flex animate-pop items-center gap-2 rounded-xl border-2 border-ink bg-bubble px-4 py-3 text-sm font-bold text-coal"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {loginError}
+                </div>
               )}
-            </button>
-          </form>
+
+              <button type="submit" disabled={loginLoading} className="btn btn-tomato w-full">
+                {loginLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Entrando...
+                  </>
+                ) : (
+                  <>
+                    Entrar
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
         </main>
-      </div>
+      </PageShell>
     );
   }
 
   const participants = state?.participants ?? [];
+  const relationships = state?.relationships ?? [];
+  const couples = state?.couples ?? [];
+  const claims = state?.claims ?? [];
   const hasDraw = state?.hasDraw ?? false;
+  const bannerColor =
+    banner?.type === 'success'
+      ? 'bg-mint'
+      : banner?.type === 'warning'
+        ? 'bg-mustard'
+        : 'bg-bubble';
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden pb-20">
-      <AmbientBackdrop />
-      <ConfettiBurst trigger={confettiTrigger} />
+    <div className="relative min-h-screen overflow-x-clip pb-24">
+      <Doodles />
+      <ConfettiBurst trigger={confetti} />
 
-      {/* Header pegajoso */}
-      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-[#FCF9F4]/85 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#090D16]/85">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <BrandMark subtitle={`Panel de organizador · ${participants.length} personas`} />
-
+      <header className="sticky top-0 z-30 border-b-2 border-ink bg-paper/90 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <BrandMark subtitle="panel del organizador" to="/?arbol=1" />
           <div className="flex items-center gap-2">
+            <Link to="/?arbol=1" className="btn btn-card btn-sm hidden sm:inline-flex">
+              <Trees className="h-3.5 w-3.5" aria-hidden="true" />
+              Árbol
+            </Link>
+            <Link to="/demo" className="btn btn-card btn-sm hidden md:inline-flex">
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              Demo /yo
+            </Link>
             <ThemeToggle />
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="btn-secondary h-10 px-3.5"
+              className="btn btn-card btn-sm"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Salir</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 pt-6 sm:px-6">
-        {/* Tira de resumen rápido */}
-        <section className="animate-fade-up grid grid-cols-3 gap-3 sm:gap-4">
-          <div className="gift-card px-4 py-3.5 sm:px-5 sm:py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-              Participantes
-            </p>
-            <p className="mt-1 font-display text-2xl font-extrabold text-stone-900 sm:text-3xl dark:text-white">
-              {participants.length}
+      <main className="mx-auto max-w-5xl space-y-8 px-4 pt-6 sm:px-6">
+        {/* Tarjeta del ENLACE UNIVERSAL FAMILIAR */}
+        <section className="card-brut animate-rise bg-[#DDF3E4] p-5 text-coal sm:p-6">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div>
+              <span className="label text-[#2F855A]">Enlace universal para toda la familia</span>
+              <h1 className="mt-1 text-2xl font-extrabold leading-tight sm:text-3xl">
+                Comparte este único enlace en el grupo familiar
+              </h1>
+              <p className="mt-1 font-mono text-xs font-bold break-all text-coal/80">
+                {universalUrl}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={() => void copyUniversalLink()}
+                className="btn btn-card btn-sm"
+              >
+                {copiedUniversal ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ¡Copiado!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    Copiar enlace
+                  </>
+                )}
+              </button>
+              <a
+                href={universalWhatsAppUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-mustard btn-sm"
+              >
+                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                Enviar al grupo WhatsApp
+              </a>
+            </div>
+          </div>
+        </section>
+
+        {/* Resumen */}
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-5">
+          <div className="card-brut -rotate-1 bg-mustard p-4 text-coal">
+            <p className="label !text-[10px]">personas</p>
+            <p className="mt-1 font-display text-4xl font-extrabold leading-none sm:text-5xl">
+              <CountUp value={participants.length} />
             </p>
           </div>
-
-          <div className="gift-card px-4 py-3.5 sm:px-5 sm:py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-              Exclusiones
-            </p>
-            <p className="mt-1 font-display text-2xl font-extrabold text-stone-900 sm:text-3xl dark:text-white">
-              {displayExclusions.length}
+          <div className="card-brut rotate-1 bg-mint p-4 text-coal">
+            <p className="label !text-[10px]">reclamados</p>
+            <p className="mt-1 font-display text-4xl font-extrabold leading-none sm:text-5xl">
+              {claims.length}/{participants.length}
             </p>
           </div>
-
-          <div className="gift-card px-4 py-3.5 sm:px-5 sm:py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-              Estado
+          <div className="card-brut -rotate-1 bg-bubble p-4 text-coal">
+            <p className="label !text-[10px]">exclusiones</p>
+            <p className="mt-1 font-display text-4xl font-extrabold leading-none sm:text-5xl">
+              <CountUp value={displayExclusions.length} />
             </p>
-            <p
-              className={`mt-1 font-display text-lg font-extrabold sm:text-2xl ${
-                hasDraw
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-amber-600 dark:text-amber-400'
-              }`}
-            >
-              {hasDraw ? 'Sorteado ✦' : 'Pendiente'}
+          </div>
+          <div className="card-brut rotate-1 bg-card p-4 text-ink">
+            <p className="label !text-[10px]">sorteo</p>
+            <p className="mt-1 font-display text-2xl font-extrabold leading-none sm:text-3xl">
+              {hasDraw ? 'Activo ✦' : 'Pendiente'}
             </p>
           </div>
         </section>
 
-        {/* Banner de aviso */}
         {banner && (
           <div
             role="status"
-            className={`animate-pop-in flex items-start justify-between gap-3 rounded-2xl border px-4 py-3.5 text-sm font-medium shadow-sm ${
-              banner.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/70 dark:text-emerald-200'
-                : banner.type === 'warning'
-                  ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/70 dark:text-amber-200'
-                  : 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/70 dark:text-rose-200'
-            }`}
+            className={`flex animate-pop items-start justify-between gap-3 rounded-xl border-2 border-ink px-4 py-3 text-sm font-bold text-coal shadow-brut-sm ${bannerColor}`}
           >
             <div className="flex items-start gap-2.5">
               {banner.type === 'success' ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               ) : (
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               )}
               <span>{banner.text}</span>
             </div>
@@ -677,159 +889,337 @@ export function AdminPage() {
               type="button"
               onClick={() => setBanner(null)}
               aria-label="Cerrar aviso"
-              className="rounded-lg p-1 opacity-70 transition hover:opacity-100"
+              className="shrink-0 rounded-md p-0.5"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {/* Grid de los 4 paneles */}
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* PANEL 1: Participantes */}
-          <section
-            style={{ animationDelay: '60ms' }}
-            className="gift-card gift-card-hover animate-fade-up p-5 sm:p-6"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
-                  <Users className="h-4 w-4" />
-                </span>
-                <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
-                  1. Participantes
-                </h2>
-              </div>
-              <span className="rounded-full bg-stone-100 px-3 py-0.5 text-xs font-bold text-stone-700 dark:bg-slate-800 dark:text-slate-300">
-                {participants.length}
-              </span>
-            </div>
-
-            <form onSubmit={handleAddParticipants} className="mt-4 space-y-3">
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          {/* 1. Participantes */}
+          <Panel n="1" title="Participantes" color="bg-mustard" count={participants.length}>
+            <form onSubmit={handleAddParticipants} className="space-y-3">
               <div>
-                <label
-                  htmlFor="new-participants"
-                  className="block text-xs font-semibold text-stone-600 dark:text-slate-400"
-                >
-                  Agregar nombres (separados por coma o salto de línea)
+                <label htmlFor="new-participants" className="label">
+                  Agregar nombres (coma o salto de línea)
                 </label>
                 <textarea
                   id="new-participants"
                   rows={2}
                   value={newNames}
                   onChange={(e) => setNewNames(e.target.value)}
-                  placeholder="Ej. Laura, Carlos&#10;Sofía"
-                  className="input-festive mt-1.5 resize-none py-2.5"
+                  placeholder={'Laura, Carlos\nSofía'}
+                  className="field mt-1.5 resize-none"
                 />
               </div>
               <button
                 type="submit"
                 disabled={addingParticipants || !newNames.trim()}
-                className="btn-secondary"
+                className="btn btn-card btn-sm"
               >
                 {addingParticipants ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 ) : (
-                  <Plus className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
-                Agregar a la lista
+                Agregar a la familia
               </button>
             </form>
 
             <div className="mt-5">
               {participants.length === 0 ? (
-                <p className="text-sm text-stone-500 dark:text-slate-400">
-                  Aún no hay participantes registrados.
-                </p>
+                <p className="text-sm font-medium text-ink/60">Aún no hay participantes.</p>
               ) : (
-                <div className="flex flex-wrap gap-2">
+                <ul className="flex flex-wrap gap-2">
                   {participants.map((p) => (
-                    <span
-                      key={p.id}
-                      className="group inline-flex items-center gap-2 rounded-full border border-stone-200/90 bg-stone-50/90 py-1 pl-2 pr-1.5 text-sm font-semibold text-stone-800 transition hover:border-rose-300 hover:bg-white dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-100"
-                    >
+                    <li key={p.id} className="chip gap-2 py-1 pl-1.5 pr-1.5">
                       <span
-                        className={`flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br text-[10px] font-bold text-white ${getAvatarGradient(p.name)}`}
+                        className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-ink font-display text-[10px] font-extrabold ${avatarClass(p.name)}`}
                       >
-                        {getInitials(p.name)[0]}
+                        {initials(p.name)}
                       </span>
-                      <span>{p.name}</span>
+                      {p.name}
                       <button
                         type="button"
                         onClick={() => handleDeleteParticipant(p.id, p.name)}
                         aria-label={`Eliminar a ${p.name}`}
-                        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-stone-400 transition hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950 dark:hover:text-rose-300"
+                        className="flex h-5 w-5 items-center justify-center rounded-full text-ink/50 transition hover:bg-tomato hover:text-white"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
-                    </span>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
             </div>
-          </section>
+          </Panel>
 
-          {/* PANEL 2: Exclusiones */}
-          <section
-            style={{ animationDelay: '120ms' }}
-            className="gift-card gift-card-hover animate-fade-up p-5 sm:p-6"
+          {/* 2. Árbol y Relaciones */}
+          <Panel
+            n="2"
+            title="Árbol y relaciones"
+            color="bg-[#DDF3E4]"
+            count={`${relationships.length} + ${couples.length}♥`}
+            delay={70}
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                  <Ban className="h-4 w-4" />
-                </span>
-                <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
-                  2. Exclusiones
-                </h2>
-              </div>
-              <span className="rounded-full bg-stone-100 px-3 py-0.5 text-xs font-bold text-stone-700 dark:bg-slate-800 dark:text-slate-300">
-                {displayExclusions.length}
-              </span>
+            <div className="inline-flex rounded-xl border-2 border-ink bg-card p-1">
+              <button
+                type="button"
+                onClick={() => setTreeTab('rel')}
+                className={`rounded-lg px-3 py-1.5 font-display text-xs font-extrabold uppercase transition-colors ${
+                  treeTab === 'rel' ? 'bg-mustard text-coal' : 'text-ink/60 hover:text-ink'
+                }`}
+              >
+                Padres / Hijos
+              </button>
+              <button
+                type="button"
+                onClick={() => setTreeTab('couple')}
+                className={`rounded-lg px-3 py-1.5 font-display text-xs font-extrabold uppercase transition-colors ${
+                  treeTab === 'couple' ? 'bg-mustard text-coal' : 'text-ink/60 hover:text-ink'
+                }`}
+              >
+                Parejas ({couples.length})
+              </button>
             </div>
 
-            <div className="mt-4 inline-flex rounded-2xl border border-stone-200/80 bg-stone-100/90 p-1 dark:border-slate-700/80 dark:bg-slate-800/90">
-              <button
-                type="button"
-                onClick={() => setExclusionMode('pair')}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-                  exclusionMode === 'pair'
-                    ? 'bg-white text-stone-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                    : 'text-stone-600 hover:text-stone-900 dark:text-slate-300'
-                }`}
-              >
-                Pareja (A / B)
-              </button>
-              <button
-                type="button"
-                onClick={() => setExclusionMode('group')}
-                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-                  exclusionMode === 'group'
-                    ? 'bg-white text-stone-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                    : 'text-stone-600 hover:text-stone-900 dark:text-slate-300'
-                }`}
-              >
-                Grupo familiar
-              </button>
+            {treeTab === 'rel' ? (
+              <>
+                <form onSubmit={handleAddRelationship} className="mt-4 space-y-3">
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="rel-parent" className="label">
+                        Mamá / Papá / Padrastro
+                      </label>
+                      <select
+                        id="rel-parent"
+                        value={relParentId}
+                        onChange={(e) => setRelParentId(e.target.value)}
+                        className="field mt-1"
+                      >
+                        <option value="">Elegir...</option>
+                        {participants.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="rel-child" className="label">
+                        Hijo / Hija
+                      </label>
+                      <select
+                        id="rel-child"
+                        value={relChildId}
+                        onChange={(e) => setRelChildId(e.target.value)}
+                        className="field mt-1"
+                      >
+                        <option value="">Elegir...</option>
+                        {participants
+                          .filter((p) => p.id !== relParentId)
+                          .map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label htmlFor="rel-kind" className="label">
+                        Tipo de línea
+                      </label>
+                      <select
+                        id="rel-kind"
+                        value={relKind}
+                        onChange={(e) => setRelKind(e.target.value as 'parent' | 'step')}
+                        className="field mt-1"
+                      >
+                        <option value="parent">Directa (continua)</option>
+                        <option value="step">Simbólica / padrastro (punteada)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="rel-order" className="label">
+                        Orden (izq → der)
+                      </label>
+                      <input
+                        id="rel-order"
+                        type="number"
+                        min={0}
+                        max={99}
+                        value={relOrder}
+                        onChange={(e) => setRelOrder(e.target.value)}
+                        className="field mt-1"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={savingTreeEdge || !relParentId || !relChildId}
+                    className="btn btn-card btn-sm"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    Guardar vínculo
+                  </button>
+                </form>
+
+                <ul className="mt-4 max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                  {relationships.map((r) => {
+                    const pName = participantById.get(r.parentId) ?? '?';
+                    const cName = participantById.get(r.childId) ?? '?';
+                    return (
+                      <li
+                        key={`${r.parentId}-${r.childId}`}
+                        className="flex items-center justify-between gap-2 rounded-lg border-2 border-ink bg-card px-3 py-1.5 text-xs font-bold"
+                      >
+                        <span className="truncate font-mono">
+                          {pName} {r.kind === 'step' ? '⇢ (punteada)' : '→'} {cName}{' '}
+                          <span className="text-ink/50">#{r.sortOrder}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteRelationship(r.parentId, r.childId)}
+                          aria-label={`Eliminar vínculo ${pName} a ${cName}`}
+                          className="rounded p-1 text-ink/50 hover:bg-tomato hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : (
+              <>
+                <form onSubmit={handleAddCouple} className="mt-4 space-y-3">
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="couple-a" className="label">
+                        Integrante A
+                      </label>
+                      <select
+                        id="couple-a"
+                        value={coupleAId}
+                        onChange={(e) => setCoupleAId(e.target.value)}
+                        className="field mt-1"
+                      >
+                        <option value="">Elegir...</option>
+                        {participants.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="couple-b" className="label">
+                        Integrante B
+                      </label>
+                      <select
+                        id="couple-b"
+                        value={coupleBId}
+                        onChange={(e) => setCoupleBId(e.target.value)}
+                        className="field mt-1"
+                      >
+                        <option value="">Elegir...</option>
+                        {participants
+                          .filter((p) => p.id !== coupleAId)
+                          .map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={savingTreeEdge || !coupleAId || !coupleBId}
+                    className="btn btn-card btn-sm"
+                  >
+                    <Heart className="h-3.5 w-3.5 text-tomato" aria-hidden="true" />
+                    Unir pareja
+                  </button>
+                </form>
+
+                <ul className="mt-4 space-y-1.5">
+                  {couples.map((c) => {
+                    const aName = participantById.get(c.aId) ?? '?';
+                    const bName = participantById.get(c.bId) ?? '?';
+                    return (
+                      <li
+                        key={`${c.aId}-${c.bId}`}
+                        className="flex items-center justify-between gap-2 rounded-lg border-2 border-ink bg-card px-3 py-1.5 text-xs font-bold"
+                      >
+                        <span className="font-mono">
+                          {aName} ♥ {bName}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteCouple(c.aId, c.bId)}
+                          aria-label={`Eliminar pareja ${aName} y ${bName}`}
+                          className="rounded p-1 text-ink/50 hover:bg-tomato hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </Panel>
+
+          {/* 3. Exclusiones */}
+          <Panel
+            n="3"
+            title="Exclusiones"
+            color="bg-mint"
+            count={displayExclusions.length}
+            delay={90}
+          >
+            <div className="inline-flex rounded-xl border-2 border-ink bg-card p-1">
+              {(
+                [
+                  ['pair', 'Pareja A / B'],
+                  ['group', 'Grupo'],
+                ] as const
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setExclusionMode(mode)}
+                  aria-pressed={exclusionMode === mode}
+                  className={`rounded-lg px-3.5 py-1.5 font-display text-xs font-extrabold uppercase tracking-wide transition-colors ${
+                    exclusionMode === mode ? 'bg-mustard text-coal' : 'text-ink/60 hover:text-ink'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
             {exclusionMode === 'pair' ? (
               <form onSubmit={handleAddPairExclusion} className="mt-4 space-y-3">
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label
-                      htmlFor="ex-giver"
-                      className="block text-xs font-semibold text-stone-600 dark:text-slate-400"
-                    >
+                    <label htmlFor="ex-giver" className="label">
                       Persona A
                     </label>
                     <select
                       id="ex-giver"
                       value={giverId}
                       onChange={(e) => setGiverId(e.target.value)}
-                      className="input-festive mt-1 py-2.5"
+                      className="field mt-1.5"
                     >
-                      <option value="">Seleccionar...</option>
+                      <option value="">Elegir...</option>
                       {participants.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
@@ -837,21 +1227,17 @@ export function AdminPage() {
                       ))}
                     </select>
                   </div>
-
                   <div>
-                    <label
-                      htmlFor="ex-receiver"
-                      className="block text-xs font-semibold text-stone-600 dark:text-slate-400"
-                    >
+                    <label htmlFor="ex-receiver" className="label">
                       Persona B
                     </label>
                     <select
                       id="ex-receiver"
                       value={receiverId}
                       onChange={(e) => setReceiverId(e.target.value)}
-                      className="input-festive mt-1 py-2.5"
+                      className="field mt-1.5"
                     >
-                      <option value="">Seleccionar...</option>
+                      <option value="">Elegir...</option>
                       {participants
                         .filter((p) => p.id !== giverId)
                         .map((p) => (
@@ -863,33 +1249,33 @@ export function AdminPage() {
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-stone-700 dark:text-slate-300">
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold">
                   <input
                     type="checkbox"
                     checked={bidirectional}
                     onChange={(e) => setBidirectional(e.target.checked)}
-                    className="h-4 w-4 rounded border-stone-300 text-rose-600 focus:ring-rose-500"
+                    className="h-5 w-5 rounded border-2 border-ink accent-tomato"
                   />
-                  En ambos sentidos (ni A a B, ni B a A)
+                  En ambos sentidos
                 </label>
 
                 <button
                   type="submit"
                   disabled={savingExclusion || !giverId || !receiverId || giverId === receiverId}
-                  className="btn-secondary"
+                  className="btn btn-card btn-sm"
                 >
                   {savingExclusion ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Plus className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
                   Agregar exclusión
                 </button>
               </form>
             ) : (
               <form onSubmit={handleAddGroupExclusion} className="mt-4 space-y-3">
-                <p className="text-xs text-stone-600 dark:text-slate-400">
-                  Toca 2 o más integrantes para que nadie del grupo se regale entre sí:
+                <p className="text-sm font-medium text-ink/70">
+                  Toca a 2 o más personas que no pueden regalarse entre sí:
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {participants.map((p) => {
@@ -900,359 +1286,367 @@ export function AdminPage() {
                         type="button"
                         onClick={() => toggleGroupMember(p.id)}
                         aria-pressed={selected}
-                        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95 ${
-                          selected
-                            ? 'border-rose-600 bg-rose-600 text-white shadow-sm'
-                            : 'border-stone-200 bg-stone-50 text-stone-700 hover:border-rose-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                        className={`chip text-xs transition-all active:scale-95 ${
+                          selected ? 'bg-tomato text-white' : 'hover:bg-mustard hover:text-coal'
                         }`}
                       >
-                        {selected && <Check className="h-3 w-3" />}
+                        {selected && <Check className="h-3 w-3" aria-hidden="true" />}
                         {p.name}
                       </button>
                     );
                   })}
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-3">
                   <button
                     type="submit"
                     disabled={savingExclusion || groupSelectedIds.length < 2}
-                    className="btn-secondary"
+                    className="btn btn-card btn-sm"
                   >
-                    {savingExclusion ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Plus className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
-                    )}
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     Guardar grupo ({groupSelectedIds.length})
                   </button>
                   {groupSelectedIds.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setGroupSelectedIds([])}
-                      className="text-xs font-semibold text-stone-500 hover:text-stone-800 dark:text-slate-400 dark:hover:text-slate-200"
+                      className="text-xs font-bold underline"
                     >
-                      Limpiar
+                      limpiar
                     </button>
                   )}
                 </div>
               </form>
             )}
 
-            <div className="mt-5 max-h-56 space-y-1.5 overflow-y-auto pr-1">
+            <ul className="mt-5 max-h-52 space-y-1.5 overflow-y-auto pr-1">
               {displayExclusions.length === 0 ? (
-                <p className="text-sm text-stone-500 dark:text-slate-400">
-                  Sin exclusiones configuradas.
-                </p>
+                <li className="text-sm font-medium text-ink/60">Sin exclusiones.</li>
               ) : (
                 displayExclusions.map((item) => (
-                  <div
+                  <li
                     key={item.key}
-                    className="flex items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-stone-50/80 px-3.5 py-2 text-xs transition hover:border-stone-300 dark:border-slate-800 dark:bg-slate-800/60"
+                    className="flex items-center justify-between gap-2 rounded-lg border-2 border-ink bg-card px-3 py-1.5"
                   >
-                    <div className="flex items-center gap-2 font-semibold text-stone-800 dark:text-slate-100">
-                      <span>{item.giverName}</span>
+                    <span className="flex min-w-0 items-center gap-2 font-mono text-xs font-bold">
+                      <span className="truncate">{item.giverName}</span>
                       {item.bidirectional ? (
                         <ArrowLeftRight
-                          className="h-3.5 w-3.5 text-rose-500"
+                          className="h-3.5 w-3.5 shrink-0 text-tomato"
                           aria-label="en ambos sentidos"
                         />
                       ) : (
                         <ArrowRight
-                          className="h-3.5 w-3.5 text-amber-500"
+                          className="h-3.5 w-3.5 shrink-0 text-cobalt"
                           aria-label="no puede regalar a"
                         />
                       )}
-                      <span>{item.receiverName}</span>
-                    </div>
+                      <span className="truncate">{item.receiverName}</span>
+                    </span>
                     <button
                       type="button"
                       onClick={() => handleDeleteExclusion(item)}
                       aria-label={`Eliminar exclusión entre ${item.giverName} y ${item.receiverName}`}
-                      className="rounded-lg p-1 text-stone-400 transition hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950 dark:hover:text-rose-300"
+                      className="shrink-0 rounded-md p-1 text-ink/50 hover:bg-tomato hover:text-white"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
-                  </div>
+                  </li>
                 ))
               )}
-            </div>
-          </section>
+            </ul>
+          </Panel>
 
-          {/* PANEL 3: Presupuesto */}
-          <section
-            style={{ animationDelay: '180ms' }}
-            className="gift-card gift-card-hover animate-fade-up p-5 sm:p-6"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                  <Coins className="h-4 w-4" />
+          {/* 4. Presupuesto y Sorteo */}
+          <div className="space-y-6">
+            <Panel
+              n="4"
+              title={`Presupuesto (${state?.settings.currency ?? 'CRC'})`}
+              color="bg-bubble"
+              delay={60}
+            >
+              <div className="flex justify-center py-1">
+                <span className="relative inline-flex max-w-full -rotate-1 items-center whitespace-nowrap border-2 border-ink bg-mustard py-2.5 pl-8 pr-4 font-display text-2xl font-extrabold text-coal shadow-brut [clip-path:polygon(16px_0,100%_0,100%_100%,16px_100%,0_50%)]">
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-3 top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full border-2 border-ink bg-paper"
+                  />
+                  {formatBudgetRange(
+                    Number(budgetMin) || 0,
+                    Number(budgetMax) || 0,
+                    state?.settings.currency ?? 'CRC',
+                  )}
                 </span>
-                <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
-                  3. Presupuesto ({state?.settings.currency ?? 'CRC'})
-                </h2>
               </div>
-            </div>
 
-            {/* Vista previa tipo etiqueta dorada */}
-            <div className="mt-4 flex items-center justify-between rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50 to-rose-50/60 px-4 py-3 dark:border-amber-500/20 dark:from-amber-950/30 dark:to-rose-950/20">
-              <span className="text-xs font-semibold text-stone-600 dark:text-slate-300">
-                Vista previa en tarjetas:
-              </span>
-              <span className="font-display text-base font-extrabold text-amber-900 dark:text-amber-300">
-                {formatBudgetRange(
-                  Number(budgetMin) || 0,
-                  Number(budgetMax) || 0,
-                  state?.settings.currency ?? 'CRC',
-                )}
-              </span>
-            </div>
-
-            {/* Presets rápidos */}
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {[
-                { label: '₡5k – ₡10k', min: '5000', max: '10000' },
-                { label: '₡10k – ₡15k', min: '10000', max: '15000' },
-                { label: '₡15k – ₡25k', min: '15000', max: '25000' },
-              ].map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setBudgetMin(preset.min);
-                    setBudgetMax(preset.max);
-                  }}
-                  className="rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-[11px] font-bold text-stone-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                >
-                  {preset.label}
+              <form onSubmit={handleSaveSettings} className="mt-4 space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="budget-min" className="label">
+                      Mínimo
+                    </label>
+                    <input
+                      id="budget-min"
+                      type="number"
+                      min={0}
+                      step={500}
+                      required
+                      value={budgetMin}
+                      onChange={(e) => setBudgetMin(e.target.value)}
+                      className="field mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="budget-max" className="label">
+                      Máximo
+                    </label>
+                    <input
+                      id="budget-max"
+                      type="number"
+                      min={0}
+                      step={500}
+                      required
+                      value={budgetMax}
+                      onChange={(e) => setBudgetMax(e.target.value)}
+                      className="field mt-1"
+                    />
+                  </div>
+                </div>
+                <button type="submit" disabled={savingSettings} className="btn btn-card btn-sm">
+                  {savingSettings ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Guardar presupuesto
                 </button>
+              </form>
+            </Panel>
+
+            <Panel n="5" title="Sorteo a ciegas" color="bg-cobalt text-white" delay={120}>
+              <p className="flex items-start gap-2.5 text-sm font-medium leading-relaxed text-ink/80">
+                <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-tomato" aria-hidden="true" />
+                <span>
+                  El organizador <strong>jamás</strong> recibe las asignaciones. Cada familiar las
+                  descubre en su propio navegador (`/yo`).
+                </span>
+              </p>
+
+              {hasDraw && (
+                <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <span className="inline-block animate-stamp rounded-md border-[3px] border-tomato px-2.5 py-1 font-display text-base font-extrabold uppercase tracking-widest text-tomato">
+                    sorteado
+                  </span>
+                  {state?.settings.drawnAt && (
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-ink/60">
+                      {formatDateTimeEs(state.settings.drawnAt)}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleDrawClick}
+                disabled={runningDraw || participants.length < 2}
+                className="btn btn-tomato mt-5 w-full py-3.5 text-base"
+              >
+                {runningDraw ? (
+                  <>
+                    <ShuffleLoader />
+                    Barajando...
+                  </>
+                ) : hasDraw ? (
+                  'Volver a sortear'
+                ) : (
+                  '¡Realizar sorteo!'
+                )}
+              </button>
+            </Panel>
+          </div>
+        </div>
+
+        {/* 6. Gestión de identidades reclamadas (Liberar y Regenerar código) */}
+        <Reveal>
+          <section className="card-brut p-5 sm:p-7">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="text-3xl font-extrabold leading-none tracking-tight sm:text-4xl">
+                  Identidades en el <span className="font-hand text-4xl font-bold text-tomato">árbol</span>
+                </h2>
+                <p className="mt-1.5 text-sm font-medium text-ink/70">
+                  Si alguien eligió el nombre equivocado puedes <strong>Liberarlo</strong>; si
+                  perdió su código, puedes <strong>Regenerarlo</strong> y enviárselo en privado.
+                </p>
+              </div>
+
+              {participants.length > 4 && (
+                <div className="relative w-full sm:w-64">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/50"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={claimSearch}
+                    onChange={(e) => setClaimSearch(e.target.value)}
+                    placeholder="Buscar familiar..."
+                    aria-label="Buscar familiar"
+                    className="field pl-9"
+                  />
+                </div>
+              )}
+            </div>
+
+            <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+              {filteredParticipantsForClaims.map((p) => {
+                const claimedAt = claimByParticipantId.get(p.id);
+                const isClaimed = Boolean(claimedAt);
+
+                return (
+                  <li
+                    key={p.id}
+                    className="flex flex-col justify-between gap-3 rounded-xl border-2 border-ink bg-card p-4 shadow-brut-sm"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-ink font-display text-sm font-extrabold ${avatarClass(p.name)}`}
+                        >
+                          {initials(p.name)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-display text-lg font-extrabold leading-tight">
+                            {p.name}
+                          </p>
+                          <p className="font-mono text-[11px] text-ink/60">
+                            {isClaimed && claimedAt
+                              ? `Reclamado: ${formatDateTimeEs(claimedAt)}`
+                              : 'Sin reclamar aún'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span
+                        className={`shrink-0 rounded-full border-2 border-ink px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-coal ${
+                          isClaimed ? 'bg-mint' : 'bg-mustard/60'
+                        }`}
+                      >
+                        {isClaimed ? 'bloqueado' : 'libre'}
+                      </span>
+                    </div>
+
+                    {isClaimed && (
+                      <div className="flex flex-wrap gap-2 border-t-2 border-dashed border-ink/25 pt-3">
+                        <button
+                          type="button"
+                          onClick={() => handleRegenerateClick(p.id, p.name)}
+                          className="btn btn-sm btn-mustard flex-1"
+                        >
+                          <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                          Regenerar código
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleReleaseClick(p.id, p.name)}
+                          className="btn btn-sm btn-card flex-1"
+                        >
+                          <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+                          Liberar
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </Reveal>
+      </main>
+
+      {/* Modal con nuevo código regenerado para entregar en privado */}
+      {regeneratedModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-coal/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="regen-modal-title"
+        >
+          <div className="card-brut relative w-full max-w-md animate-pop bg-card p-6 pt-8 text-ink shadow-brut-xl">
+            <span className="tape left-1/2 -ml-10 -top-3 rotate-2" />
+            <button
+              type="button"
+              onClick={() => setRegeneratedModal(null)}
+              aria-label="Cerrar"
+              className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg border-2 border-ink bg-card text-ink"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <span className="label text-tomato">Entrega privada</span>
+            <h2 id="regen-modal-title" className="mt-1 text-2xl font-extrabold">
+              Nuevo código para {regeneratedModal.participantName}
+            </h2>
+            <p className="mt-2 text-xs font-medium text-ink/75">
+              Envíaselo únicamente a {regeneratedModal.participantName} por mensaje directo. Su
+              código anterior quedó invalidado.
+            </p>
+
+            <div className="mt-4 flex justify-center gap-1.5">
+              {regeneratedModal.recoveryCode.split('').map((ch, idx) => (
+                <span
+                  key={`${ch}-${idx}`}
+                  className="flex h-12 w-10 items-center justify-center rounded-xl border-2 border-ink bg-mustard font-mono text-2xl font-bold text-coal shadow-brut-sm"
+                >
+                  {ch}
+                </span>
               ))}
             </div>
 
-            <form onSubmit={handleSaveSettings} className="mt-4 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label
-                    htmlFor="budget-min"
-                    className="block text-xs font-semibold text-stone-600 dark:text-slate-400"
-                  >
-                    Mínimo (₡)
-                  </label>
-                  <input
-                    id="budget-min"
-                    type="number"
-                    min={0}
-                    step={500}
-                    required
-                    value={budgetMin}
-                    onChange={(e) => setBudgetMin(e.target.value)}
-                    className="input-festive mt-1 py-2.5"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="budget-max"
-                    className="block text-xs font-semibold text-stone-600 dark:text-slate-400"
-                  >
-                    Máximo (₡)
-                  </label>
-                  <input
-                    id="budget-max"
-                    type="number"
-                    min={0}
-                    step={500}
-                    required
-                    value={budgetMax}
-                    onChange={(e) => setBudgetMax(e.target.value)}
-                    className="input-festive mt-1 py-2.5"
-                  />
-                </div>
-              </div>
-
-              <button type="submit" disabled={savingSettings} className="btn-secondary">
-                {savingSettings ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                )}
-                Guardar presupuesto
-              </button>
-            </form>
-          </section>
-
-          {/* PANEL 4: Sorteo */}
-          <section
-            style={{ animationDelay: '240ms' }}
-            className="gift-card gift-card-hover animate-fade-up relative overflow-hidden p-5 sm:p-6"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-600 text-white shadow-sm">
-                  <Shuffle className="h-4 w-4" />
-                </span>
-                <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
-                  4. Sorteo a ciegas
-                </h2>
-              </div>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
-                  hasDraw
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
-                    : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
-                }`}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void copyRegenValue(regeneratedModal.recoveryCode, 'code')}
+                className="btn btn-sm btn-card"
               >
-                <Sparkles className="h-3 w-3" />
-                {hasDraw ? 'Sorteo activo' : 'Pendiente'}
-              </span>
-            </div>
-
-            <div className="mt-4 rounded-2xl border border-stone-200/80 bg-stone-50/90 p-4 text-xs leading-relaxed text-stone-600 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-300">
-              <div className="flex items-start gap-2.5">
-                <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
-                <p>
-                  <strong>Garantía sin spoilers:</strong> las parejas de regalo se calculan en el
-                  servidor respetando todas las exclusiones y jamás viajan a este panel.
-                </p>
-              </div>
-              {hasDraw && state?.settings.drawnAt && (
-                <p className="mt-2.5 border-t border-stone-200/80 pt-2 font-semibold text-emerald-700 dark:border-slate-700 dark:text-emerald-400">
-                  ✓ Último sorteo: {formatDateTimeEs(state.settings.drawnAt)}
-                </p>
-              )}
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                {copiedRegen === 'code' ? '¡Copiado!' : 'Copiar código'}
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `Hola ${regeneratedModal.participantName} 🎄 Aquí tienes tu nuevo código de recuperación de Christmas Mystery: ${regeneratedModal.recoveryCode}\nEnlace directo: ${universalUrl.replace(/\/$/, '')}/r/${regeneratedModal.participantId}#${regeneratedModal.recoveryCode}`,
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm btn-mint"
+              >
+                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                Enviar WhatsApp
+              </a>
             </div>
 
             <button
               type="button"
-              onClick={handleDrawClick}
-              disabled={runningDraw || participants.length < 2}
-              className="btn-festive mt-5 w-full py-4 text-base"
+              onClick={() =>
+                void copyRegenValue(
+                  `${universalUrl.replace(/\/$/, '')}/r/${regeneratedModal.participantId}#${regeneratedModal.recoveryCode}`,
+                  'link',
+                )
+              }
+              className="mt-2.5 w-full rounded-xl border-2 border-dashed border-ink/50 px-3 py-2 font-mono text-[11px] font-bold"
             >
-              {runningDraw ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  Barajando sobres secretos...
-                </>
-              ) : (
-                <>
-                  <Shuffle className="h-5 w-5" />
-                  {hasDraw ? 'Volver a realizar sorteo' : '¡Realizar sorteo ahora!'}
-                </>
-              )}
+              {copiedRegen === 'link'
+                ? '✓ Enlace /r/...#CÓDIGO copiado'
+                : 'Copiar enlace directo /r/...#CÓDIGO'}
             </button>
-          </section>
-        </div>
-
-        {/* Sobres personales */}
-        <section
-          style={{ animationDelay: '300ms' }}
-          className="gift-card animate-fade-up p-5 sm:p-7"
-        >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="flex items-center gap-2 font-display text-xl font-bold text-stone-900 dark:text-white">
-                <Link2 className="h-5 w-5 text-rose-600 dark:text-rose-400" />
-                Sobres personales ({participants.length})
-              </h2>
-              <p className="mt-0.5 text-xs text-stone-500 dark:text-slate-400">
-                Envía cada enlace únicamente a su dueño por WhatsApp o cópialo en un toque.
-              </p>
-            </div>
-
-            {participants.length > 4 && (
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-                <input
-                  type="search"
-                  value={linkSearch}
-                  onChange={(e) => setLinkSearch(e.target.value)}
-                  placeholder="Buscar participante..."
-                  aria-label="Buscar participante"
-                  className="input-festive py-2 pl-9 pr-3 text-xs"
-                />
-              </div>
-            )}
           </div>
-
-          {participants.length === 0 ? (
-            <p className="mt-5 text-sm text-stone-500 dark:text-slate-400">
-              Agrega participantes arriba para generar sus sobres personales.
-            </p>
-          ) : filteredLinks.length === 0 ? (
-            <p className="mt-5 text-sm text-stone-500 dark:text-slate-400">
-              No hay participantes que coincidan con “{linkSearch}”.
-            </p>
-          ) : (
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              {filteredLinks.map((p) => {
-                const isCopied = copiedId === p.id;
-                return (
-                  <div
-                    key={p.id}
-                    className="group flex flex-col justify-between gap-3 rounded-2xl border border-stone-200/90 bg-stone-50/70 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-md dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-slate-700 dark:hover:bg-slate-800"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br font-display text-sm font-bold text-white shadow-sm ${getAvatarGradient(p.name)}`}
-                      >
-                        {getInitials(p.name)}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate font-bold text-stone-900 dark:text-white">
-                          {p.name}
-                        </p>
-                        <p className="truncate font-mono text-[11px] text-stone-400 dark:text-slate-400">
-                          {p.link}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 border-t border-dashed border-stone-200/80 pt-3 dark:border-slate-700/70">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyLink(p.id, p.link)}
-                        className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition active:scale-95 ${
-                          isCopied
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-700'
-                        }`}
-                      >
-                        {isCopied ? (
-                          <>
-                            <Check className="h-3.5 w-3.5" />
-                            ¡Copiado!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            Copiar
-                          </>
-                        )}
-                      </button>
-
-                      <a
-                        href={getWhatsAppUrl(p.name, p.link)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-2 text-xs font-bold text-white shadow-sm shadow-emerald-600/20 transition hover:from-emerald-500 hover:to-teal-500 active:scale-95"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        WhatsApp
-                      </a>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </main>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(confirmState)}
         title={confirmState?.title ?? ''}
         description={confirmState?.description ?? ''}
         confirmLabel={confirmState?.confirmLabel}
-        danger={confirmState?.danger}
         busy={confirmBusy}
         onConfirm={() => void handleConfirmProceed()}
         onCancel={() => setConfirmState(null)}

@@ -15,6 +15,18 @@
   ],
   "rewrites": [
     {
+      "source": "/api/admin/release/:participantId",
+      "destination": "/api/admin?route=release&participantId=:participantId"
+    },
+    {
+      "source": "/api/admin/regenerate-code/:participantId",
+      "destination": "/api/admin?route=regenerate-code&participantId=:participantId"
+    },
+    {
+      "source": "/api/admin/:route",
+      "destination": "/api/admin?route=:route"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

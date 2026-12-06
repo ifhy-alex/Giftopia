@@ -1,4 +1,11 @@
-import type { AdminSettings, AdminState, MeResponse } from '../types';
+import type {
+  AdminSettings,
+  AdminState,
+  ClaimResponse,
+  MeResponse,
+  RecoverResponse,
+  TreeResponse,
+} from '../types';
 
 export class ApiError extends Error {
   status: number;
@@ -33,6 +40,41 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  // Público / Participante
+  getTree() {
+    return requestJson<TreeResponse>('/api/tree', { method: 'GET' });
+  },
+
+  claim(participantId: string) {
+    return requestJson<ClaimResponse>('/api/claim', {
+      method: 'POST',
+      body: JSON.stringify({ participantId }),
+    });
+  },
+
+  recover(participantId: string, code: string) {
+    return requestJson<RecoverResponse>('/api/recover', {
+      method: 'POST',
+      body: JSON.stringify({ participantId, code }),
+    });
+  },
+
+  getMe() {
+    return requestJson<MeResponse>('/api/me', { method: 'GET' });
+  },
+
+  logoutMe() {
+    return requestJson<{ ok: boolean }>('/api/me', { method: 'DELETE' });
+  },
+
+  updateMyWish(wish: string) {
+    return requestJson<{ ok: boolean; wish: string; wishUpdatedAt: string }>('/api/me/wish', {
+      method: 'PUT',
+      body: JSON.stringify({ wish }),
+    });
+  },
+
+  // Administración
   login(password: string) {
     return requestJson<{ ok: boolean }>('/api/admin/login', {
       method: 'POST',
@@ -47,15 +89,13 @@ export const api = {
   },
 
   getAdminState() {
-    return requestJson<AdminState>('/api/admin/state', {
-      method: 'GET',
-    });
+    return requestJson<AdminState>('/api/admin/state', { method: 'GET' });
   },
 
   addParticipants(names: string) {
     return requestJson<{
       ok: boolean;
-      added: Array<{ id: string; name: string; link: string }>;
+      added: Array<{ id: string; name: string }>;
       skipped: string[];
       drawInvalidated: boolean;
     }>('/api/admin/participants', {
@@ -68,6 +108,39 @@ export const api = {
     return requestJson<{ ok: boolean; drawInvalidated: boolean }>('/api/admin/participants', {
       method: 'DELETE',
       body: JSON.stringify({ id }),
+    });
+  },
+
+  addRelationship(
+    parentId: string,
+    childId: string,
+    kind: 'parent' | 'step',
+    sortOrder = 0,
+  ) {
+    return requestJson<{ ok: boolean }>('/api/admin/relationships', {
+      method: 'POST',
+      body: JSON.stringify({ parentId, childId, kind, sortOrder }),
+    });
+  },
+
+  deleteRelationship(parentId: string, childId: string) {
+    return requestJson<{ ok: boolean }>('/api/admin/relationships', {
+      method: 'DELETE',
+      body: JSON.stringify({ parentId, childId }),
+    });
+  },
+
+  addCouple(aId: string, bId: string) {
+    return requestJson<{ ok: boolean }>('/api/admin/couples', {
+      method: 'POST',
+      body: JSON.stringify({ aId, bId }),
+    });
+  },
+
+  deleteCouple(aId: string, bId: string) {
+    return requestJson<{ ok: boolean }>('/api/admin/couples', {
+      method: 'DELETE',
+      body: JSON.stringify({ aId, bId }),
     });
   },
 
@@ -108,22 +181,25 @@ export const api = {
   runDraw() {
     return requestJson<{ ok: boolean; drawnAt: string; participantCount: number }>(
       '/api/admin/draw',
-      {
-        method: 'POST',
-      },
+      { method: 'POST' },
     );
   },
 
-  getMe(token: string) {
-    return requestJson<MeResponse>(`/api/me?token=${encodeURIComponent(token)}`, {
-      method: 'GET',
-    });
+  releaseParticipant(participantId: string) {
+    return requestJson<{ ok: boolean }>(
+      `/api/admin/release/${encodeURIComponent(participantId)}`,
+      { method: 'POST' },
+    );
   },
 
-  updateWish(token: string, wish: string) {
-    return requestJson<{ ok: boolean; wish: string }>('/api/me/wish', {
-      method: 'PUT',
-      body: JSON.stringify({ token, wish }),
+  regenerateCode(participantId: string) {
+    return requestJson<{
+      ok: boolean;
+      participantId: string;
+      participantName: string;
+      recoveryCode: string;
+    }>(`/api/admin/regenerate-code/${encodeURIComponent(participantId)}`, {
+      method: 'POST',
     });
   },
 };
