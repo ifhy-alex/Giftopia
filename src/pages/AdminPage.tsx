@@ -9,18 +9,22 @@ import {
   Coins,
   Copy,
   EyeOff,
-  Gift,
   Link2,
   Loader2,
   Lock,
   LogOut,
   MessageCircle,
   Plus,
+  Search,
   Shuffle,
+  Sparkles,
   Users,
   X,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
+import { AmbientBackdrop } from '../components/AmbientBackdrop';
+import { BrandMark } from '../components/BrandMark';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ThemeToggle } from '../components/ThemeToggle';
 import type { AdminState } from '../types';
@@ -43,11 +47,37 @@ interface PendingConfirm {
   action: () => Promise<void>;
 }
 
+const AVATAR_GRADIENTS = [
+  'from-rose-500 to-pink-600',
+  'from-amber-500 to-orange-600',
+  'from-emerald-500 to-teal-600',
+  'from-violet-500 to-purple-600',
+  'from-sky-500 to-indigo-600',
+];
+
+function getAvatarGradient(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  }
+  return AVATAR_GRADIENTS[hash % AVATAR_GRADIENTS.length] ?? AVATAR_GRADIENTS[0]!;
+}
+
+function getInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
 export function AdminPage() {
   const [authStatus, setAuthStatus] = useState<'checking' | 'unauthenticated' | 'authenticated'>(
     'checking',
   );
   const [state, setState] = useState<AdminState | null>(null);
+  const [confettiTrigger, setConfettiTrigger] = useState(0);
 
   // Login form
   const [password, setPassword] = useState('');
@@ -80,7 +110,8 @@ export function AdminPage() {
   // Draw state
   const [runningDraw, setRunningDraw] = useState(false);
 
-  // Copy feedback
+  // Links search & copy feedback
+  const [linkSearch, setLinkSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Confirmation modal
@@ -124,7 +155,6 @@ export function AdminPage() {
     return map;
   }, [state?.participants]);
 
-  // Agrupa pares bidireccionales A <-> B en una sola entrada visual
   const displayExclusions = useMemo<DisplayExclusion[]>(() => {
     if (!state) return [];
     const directedSet = new Set(state.exclusions.map((e) => `${e.giverId}=>${e.receiverId}`));
@@ -145,7 +175,6 @@ export function AdminPage() {
       const gName = participantById.get(ex.giverId) ?? '?';
       const rName = participantById.get(ex.receiverId) ?? '?';
 
-      // Orden alfabético consistente para pares bidireccionales
       if (isBidirectional && gName.localeCompare(rName, 'es') > 0) {
         list.push({
           key: reverseKey,
@@ -171,6 +200,13 @@ export function AdminPage() {
       `${a.giverName} ${a.receiverName}`.localeCompare(`${b.giverName} ${b.receiverName}`, 'es'),
     );
   }, [state, participantById]);
+
+  const filteredLinks = useMemo(() => {
+    const list = state?.participants ?? [];
+    const q = linkSearch.trim().toLocaleLowerCase('es');
+    if (!q) return list;
+    return list.filter((p) => p.name.toLocaleLowerCase('es').includes(q));
+  }, [state?.participants, linkSearch]);
 
   const runWithDrawInvalidationConfirm = (
     actionDescription: string,
@@ -395,9 +431,10 @@ export function AdminPage() {
     try {
       const res = await api.runDraw();
       await loadAdminState();
+      setConfettiTrigger((c) => c + 1);
       setBanner({
         type: 'success',
-        text: `¡Sorteo realizado con éxito para ${res.participantCount} participantes! Ya puedes compartir los enlaces personales.`,
+        text: `¡Sorteo realizado con éxito para ${res.participantCount} participantes! Ya puedes compartir los sobres personales.`,
       });
     } catch (err) {
       setBanner({
@@ -414,7 +451,7 @@ export function AdminPage() {
       setConfirmState({
         title: '¿Volver a realizar el sorteo?',
         description:
-          'Esto reemplazará las asignaciones actuales por un nuevo sorteo aleatorio. Si ya compartiste los resultados, las personas verán un nuevo amigo secreto.',
+          'Esto reemplazará las asignaciones actuales por un nuevo sorteo aleatorio. Si ya compartiste los enlaces, las personas verán un nuevo amigo secreto.',
         confirmLabel: 'Sí, volver a sortear',
         danger: true,
         action: executeDraw,
@@ -454,7 +491,7 @@ export function AdminPage() {
           state.settings.currency,
         )
       : '';
-    const message = `¡Hola ${name}! 🎁 Aquí tienes tu enlace personal y secreto para el Amigo Secreto (presupuesto: ${budgetText}). Ábrelo para ver a quién te tocó regalar y anotar tu regalo deseado:\n${fullUrl}`;
+    const message = `¡Hola ${name}! 🎁 Aquí tienes tu sobre secreto e intransferible para nuestro Amigo Secreto (presupuesto: ${budgetText}). Ábrelo para descubrir a quién le regalas y anotar tu carta de deseos:\n${fullUrl}`;
     return `https://wa.me/?text=${encodeURIComponent(message)}`;
   };
 
@@ -467,10 +504,11 @@ export function AdminPage() {
   // Vista de carga inicial
   if (authStatus === 'checking') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="relative flex min-h-screen items-center justify-center p-4">
+        <AmbientBackdrop />
+        <div className="gift-card animate-fade-up flex items-center gap-3.5 px-6 py-4">
           <Loader2 className="h-5 w-5 animate-spin text-rose-600" />
-          <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+          <span className="text-sm font-semibold text-stone-700 dark:text-slate-200">
             Verificando sesión...
           </span>
         </div>
@@ -481,29 +519,32 @@ export function AdminPage() {
   // Vista de login
   if (authStatus === 'unauthenticated') {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-rose-50/70 via-slate-50 to-slate-50 px-4 py-6 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900">
-        <div className="mx-auto flex max-w-md justify-end">
-          <ThemeToggle />
-        </div>
+      <div className="relative min-h-screen overflow-hidden px-4 py-6">
+        <AmbientBackdrop />
 
-        <main className="mx-auto mt-10 max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-600 text-white shadow-md shadow-rose-600/20">
+        <header className="mx-auto flex max-w-md items-center justify-between">
+          <BrandMark />
+          <ThemeToggle />
+        </header>
+
+        <main className="gift-card animate-fade-up mx-auto mt-10 max-w-md p-7 sm:p-9">
+          <div className="wax-seal flex h-14 w-14 items-center justify-center rounded-2xl text-amber-950">
             <Lock className="h-6 w-6" />
           </div>
 
-          <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-            Panel de administración
+          <h1 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-stone-900 dark:text-white">
+            Acceso de organizador
           </h1>
-          <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
-            Ingresa la contraseña de organizador para gestionar participantes, exclusiones y
-            realizar el sorteo.
+          <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-slate-300">
+            Ingresa tu clave privada para administrar participantes, exclusiones, presupuesto y
+            lanzar el sorteo.
           </p>
 
           <form onSubmit={handleLogin} className="mt-6 space-y-4">
             <div>
               <label
                 htmlFor="admin-password"
-                className="block text-sm font-medium text-slate-700 dark:text-slate-200"
+                className="block text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-slate-300"
               >
                 Contraseña
               </label>
@@ -514,33 +555,32 @@ export function AdminPage() {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 transition focus:border-rose-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                placeholder="••••••••••••"
+                className="input-festive mt-1.5"
               />
             </div>
 
             {loginError && (
               <div
                 role="alert"
-                className="flex items-center gap-2 rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+                className="animate-pop-in flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/60 dark:text-rose-200"
               >
-                <AlertCircle className="h-4 w-4 shrink-0" />
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
                 <span>{loginError}</span>
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-60"
-            >
+            <button type="submit" disabled={loginLoading} className="btn-festive w-full">
               {loginLoading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Entrando...
+                  Abriendo panel...
                 </>
               ) : (
-                'Entrar al panel'
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  Entrar al panel
+                </>
               )}
             </button>
           </form>
@@ -553,29 +593,21 @@ export function AdminPage() {
   const hasDraw = state?.hasDraw ?? false;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-16 dark:bg-slate-950">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-600 text-white shadow-sm">
-              <Gift className="h-5 w-5" />
-            </span>
-            <div>
-              <h1 className="text-base font-bold leading-tight text-slate-900 dark:text-white">
-                Amigo Secreto
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Administración · {participants.length} participantes
-              </p>
-            </div>
-          </div>
+    <div className="relative min-h-screen overflow-x-hidden pb-20">
+      <AmbientBackdrop />
+      <ConfettiBurst trigger={confettiTrigger} />
+
+      {/* Header pegajoso */}
+      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-[#FCF9F4]/85 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#090D16]/85">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <BrandMark subtitle={`Panel de organizador · ${participants.length} personas`} />
 
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-secondary h-10 px-3.5"
             >
               <LogOut className="h-4 w-4" />
               <span className="hidden sm:inline">Salir</span>
@@ -584,21 +616,58 @@ export function AdminPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 pt-6">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 pt-6 sm:px-6">
+        {/* Tira de resumen rápido */}
+        <section className="animate-fade-up grid grid-cols-3 gap-3 sm:gap-4">
+          <div className="gift-card px-4 py-3.5 sm:px-5 sm:py-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+              Participantes
+            </p>
+            <p className="mt-1 font-display text-2xl font-extrabold text-stone-900 sm:text-3xl dark:text-white">
+              {participants.length}
+            </p>
+          </div>
+
+          <div className="gift-card px-4 py-3.5 sm:px-5 sm:py-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+              Exclusiones
+            </p>
+            <p className="mt-1 font-display text-2xl font-extrabold text-stone-900 sm:text-3xl dark:text-white">
+              {displayExclusions.length}
+            </p>
+          </div>
+
+          <div className="gift-card px-4 py-3.5 sm:px-5 sm:py-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+              Estado
+            </p>
+            <p
+              className={`mt-1 font-display text-lg font-extrabold sm:text-2xl ${
+                hasDraw
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-amber-600 dark:text-amber-400'
+              }`}
+            >
+              {hasDraw ? 'Sorteado ✦' : 'Pendiente'}
+            </p>
+          </div>
+        </section>
+
+        {/* Banner de aviso */}
         {banner && (
           <div
             role="status"
-            className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-3.5 text-sm ${
+            className={`animate-pop-in flex items-start justify-between gap-3 rounded-2xl border px-4 py-3.5 text-sm font-medium shadow-sm ${
               banner.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-200'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/70 dark:text-emerald-200'
                 : banner.type === 'warning'
-                  ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-200'
-                  : 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-200'
+                  ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/70 dark:text-amber-200'
+                  : 'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/70 dark:text-rose-200'
             }`}
           >
             <div className="flex items-start gap-2.5">
               {banner.type === 'success' ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               ) : (
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               )}
@@ -608,23 +677,30 @@ export function AdminPage() {
               type="button"
               onClick={() => setBanner(null)}
               aria-label="Cerrar aviso"
-              className="rounded-lg p-0.5 opacity-70 hover:opacity-100"
+              className="rounded-lg p-1 opacity-70 transition hover:opacity-100"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {/* Grid principal: 4 paneles */}
+        {/* Grid de los 4 paneles */}
         <div className="grid gap-6 lg:grid-cols-2">
           {/* PANEL 1: Participantes */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+          <section
+            style={{ animationDelay: '60ms' }}
+            className="gift-card gift-card-hover animate-fade-up p-5 sm:p-6"
+          >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-                <Users className="h-5 w-5 text-rose-600 dark:text-rose-400" />
-                1. Participantes
-              </h2>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">
+                  <Users className="h-4 w-4" />
+                </span>
+                <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
+                  1. Participantes
+                </h2>
+              </div>
+              <span className="rounded-full bg-stone-100 px-3 py-0.5 text-xs font-bold text-stone-700 dark:bg-slate-800 dark:text-slate-300">
                 {participants.length}
               </span>
             </div>
@@ -633,9 +709,9 @@ export function AdminPage() {
               <div>
                 <label
                   htmlFor="new-participants"
-                  className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                  className="block text-xs font-semibold text-stone-600 dark:text-slate-400"
                 >
-                  Agregar uno o varios nombres (separados por coma o por línea)
+                  Agregar nombres (separados por coma o salto de línea)
                 </label>
                 <textarea
                   id="new-participants"
@@ -643,26 +719,26 @@ export function AdminPage() {
                   value={newNames}
                   onChange={(e) => setNewNames(e.target.value)}
                   placeholder="Ej. Laura, Carlos&#10;Sofía"
-                  className="mt-1.5 w-full resize-none rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-festive mt-1.5 resize-none py-2.5"
                 />
               </div>
               <button
                 type="submit"
                 disabled={addingParticipants || !newNames.trim()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-rose-600 dark:hover:bg-rose-700"
+                className="btn-secondary"
               >
                 {addingParticipants ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
                 )}
-                Agregar participantes
+                Agregar a la lista
               </button>
             </form>
 
             <div className="mt-5">
               {participants.length === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <p className="text-sm text-stone-500 dark:text-slate-400">
                   Aún no hay participantes registrados.
                 </p>
               ) : (
@@ -670,14 +746,19 @@ export function AdminPage() {
                   {participants.map((p) => (
                     <span
                       key={p.id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 py-1 pl-3 pr-1.5 text-sm font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      className="group inline-flex items-center gap-2 rounded-full border border-stone-200/90 bg-stone-50/90 py-1 pl-2 pr-1.5 text-sm font-semibold text-stone-800 transition hover:border-rose-300 hover:bg-white dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-100"
                     >
+                      <span
+                        className={`flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br text-[10px] font-bold text-white ${getAvatarGradient(p.name)}`}
+                      >
+                        {getInitials(p.name)[0]}
+                      </span>
                       <span>{p.name}</span>
                       <button
                         type="button"
                         onClick={() => handleDeleteParticipant(p.id, p.name)}
                         aria-label={`Eliminar a ${p.name}`}
-                        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-slate-400 transition hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950 dark:hover:text-rose-300"
+                        className="inline-flex h-5 w-5 items-center justify-center rounded-full text-stone-400 transition hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950 dark:hover:text-rose-300"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -689,39 +770,46 @@ export function AdminPage() {
           </section>
 
           {/* PANEL 2: Exclusiones */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+          <section
+            style={{ animationDelay: '120ms' }}
+            className="gift-card gift-card-hover animate-fade-up p-5 sm:p-6"
+          >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-                <Ban className="h-5 w-5 text-rose-600 dark:text-rose-400" />
-                2. Exclusiones
-              </h2>
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                  <Ban className="h-4 w-4" />
+                </span>
+                <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
+                  2. Exclusiones
+                </h2>
+              </div>
+              <span className="rounded-full bg-stone-100 px-3 py-0.5 text-xs font-bold text-stone-700 dark:bg-slate-800 dark:text-slate-300">
                 {displayExclusions.length}
               </span>
             </div>
 
-            <div className="mt-4 inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+            <div className="mt-4 inline-flex rounded-2xl border border-stone-200/80 bg-stone-100/90 p-1 dark:border-slate-700/80 dark:bg-slate-800/90">
               <button
                 type="button"
                 onClick={() => setExclusionMode('pair')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                   exclusionMode === 'pair'
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                    ? 'bg-white text-stone-900 shadow-sm dark:bg-slate-700 dark:text-white'
+                    : 'text-stone-600 hover:text-stone-900 dark:text-slate-300'
                 }`}
               >
-                Individual (A / B)
+                Pareja (A / B)
               </button>
               <button
                 type="button"
                 onClick={() => setExclusionMode('group')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
                   exclusionMode === 'group'
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+                    ? 'bg-white text-stone-900 shadow-sm dark:bg-slate-700 dark:text-white'
+                    : 'text-stone-600 hover:text-stone-900 dark:text-slate-300'
                 }`}
               >
-                Por grupo
+                Grupo familiar
               </button>
             </div>
 
@@ -731,7 +819,7 @@ export function AdminPage() {
                   <div>
                     <label
                       htmlFor="ex-giver"
-                      className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                      className="block text-xs font-semibold text-stone-600 dark:text-slate-400"
                     >
                       Persona A
                     </label>
@@ -739,7 +827,7 @@ export function AdminPage() {
                       id="ex-giver"
                       value={giverId}
                       onChange={(e) => setGiverId(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      className="input-festive mt-1 py-2.5"
                     >
                       <option value="">Seleccionar...</option>
                       {participants.map((p) => (
@@ -753,7 +841,7 @@ export function AdminPage() {
                   <div>
                     <label
                       htmlFor="ex-receiver"
-                      className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                      className="block text-xs font-semibold text-stone-600 dark:text-slate-400"
                     >
                       Persona B
                     </label>
@@ -761,7 +849,7 @@ export function AdminPage() {
                       id="ex-receiver"
                       value={receiverId}
                       onChange={(e) => setReceiverId(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      className="input-festive mt-1 py-2.5"
                     >
                       <option value="">Seleccionar...</option>
                       {participants
@@ -775,12 +863,12 @@ export function AdminPage() {
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-stone-700 dark:text-slate-300">
                   <input
                     type="checkbox"
                     checked={bidirectional}
                     onChange={(e) => setBidirectional(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                    className="h-4 w-4 rounded border-stone-300 text-rose-600 focus:ring-rose-500"
                   />
                   En ambos sentidos (ni A a B, ni B a A)
                 </label>
@@ -788,21 +876,20 @@ export function AdminPage() {
                 <button
                   type="submit"
                   disabled={savingExclusion || !giverId || !receiverId || giverId === receiverId}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-rose-600 dark:hover:bg-rose-700"
+                  className="btn-secondary"
                 >
                   {savingExclusion ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
                   )}
                   Agregar exclusión
                 </button>
               </form>
             ) : (
               <form onSubmit={handleAddGroupExclusion} className="mt-4 space-y-3">
-                <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Selecciona 2 o más personas que no pueden regalarse entre sí (se crearán todos los
-                  pares en ambos sentidos):
+                <p className="text-xs text-stone-600 dark:text-slate-400">
+                  Toca 2 o más integrantes para que nadie del grupo se regale entre sí:
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {participants.map((p) => {
@@ -813,35 +900,36 @@ export function AdminPage() {
                         type="button"
                         onClick={() => toggleGroupMember(p.id)}
                         aria-pressed={selected}
-                        className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition active:scale-95 ${
                           selected
-                            ? 'border-rose-600 bg-rose-600 text-white'
-                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                            ? 'border-rose-600 bg-rose-600 text-white shadow-sm'
+                            : 'border-stone-200 bg-stone-50 text-stone-700 hover:border-rose-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
                         }`}
                       >
+                        {selected && <Check className="h-3 w-3" />}
                         {p.name}
                       </button>
                     );
                   })}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <button
                     type="submit"
                     disabled={savingExclusion || groupSelectedIds.length < 2}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-rose-600 dark:hover:bg-rose-700"
+                    className="btn-secondary"
                   >
                     {savingExclusion ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
                     )}
-                    Excluir grupo ({groupSelectedIds.length})
+                    Guardar grupo ({groupSelectedIds.length})
                   </button>
                   {groupSelectedIds.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setGroupSelectedIds([])}
-                      className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                      className="text-xs font-semibold text-stone-500 hover:text-stone-800 dark:text-slate-400 dark:hover:text-slate-200"
                     >
                       Limpiar
                     </button>
@@ -852,16 +940,16 @@ export function AdminPage() {
 
             <div className="mt-5 max-h-56 space-y-1.5 overflow-y-auto pr-1">
               {displayExclusions.length === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <p className="text-sm text-stone-500 dark:text-slate-400">
                   Sin exclusiones configuradas.
                 </p>
               ) : (
                 displayExclusions.map((item) => (
                   <div
                     key={item.key}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-800/60"
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-stone-50/80 px-3.5 py-2 text-xs transition hover:border-stone-300 dark:border-slate-800 dark:bg-slate-800/60"
                   >
-                    <div className="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100">
+                    <div className="flex items-center gap-2 font-semibold text-stone-800 dark:text-slate-100">
                       <span>{item.giverName}</span>
                       {item.bidirectional ? (
                         <ArrowLeftRight
@@ -880,7 +968,7 @@ export function AdminPage() {
                       type="button"
                       onClick={() => handleDeleteExclusion(item)}
                       aria-label={`Eliminar exclusión entre ${item.giverName} y ${item.receiverName}`}
-                      className="rounded-lg p-1 text-slate-400 transition hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950 dark:hover:text-rose-300"
+                      className="rounded-lg p-1 text-stone-400 transition hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950 dark:hover:text-rose-300"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -891,28 +979,62 @@ export function AdminPage() {
           </section>
 
           {/* PANEL 3: Presupuesto */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-              <Coins className="h-5 w-5 text-rose-600 dark:text-rose-400" />
-              3. Presupuesto ({state?.settings.currency ?? 'CRC'})
-            </h2>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Rango visible en la tarjeta de cada participante:{' '}
-              <strong className="text-slate-700 dark:text-slate-200">
+          <section
+            style={{ animationDelay: '180ms' }}
+            className="gift-card gift-card-hover animate-fade-up p-5 sm:p-6"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                  <Coins className="h-4 w-4" />
+                </span>
+                <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
+                  3. Presupuesto ({state?.settings.currency ?? 'CRC'})
+                </h2>
+              </div>
+            </div>
+
+            {/* Vista previa tipo etiqueta dorada */}
+            <div className="mt-4 flex items-center justify-between rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50 to-rose-50/60 px-4 py-3 dark:border-amber-500/20 dark:from-amber-950/30 dark:to-rose-950/20">
+              <span className="text-xs font-semibold text-stone-600 dark:text-slate-300">
+                Vista previa en tarjetas:
+              </span>
+              <span className="font-display text-base font-extrabold text-amber-900 dark:text-amber-300">
                 {formatBudgetRange(
                   Number(budgetMin) || 0,
                   Number(budgetMax) || 0,
                   state?.settings.currency ?? 'CRC',
                 )}
-              </strong>
-            </p>
+              </span>
+            </div>
+
+            {/* Presets rápidos */}
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {[
+                { label: '₡5k – ₡10k', min: '5000', max: '10000' },
+                { label: '₡10k – ₡15k', min: '10000', max: '15000' },
+                { label: '₡15k – ₡25k', min: '15000', max: '25000' },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setBudgetMin(preset.min);
+                    setBudgetMax(preset.max);
+                  }}
+                  className="rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-[11px] font-bold text-stone-600 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
 
             <form onSubmit={handleSaveSettings} className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label
                     htmlFor="budget-min"
-                    className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    className="block text-xs font-semibold text-stone-600 dark:text-slate-400"
                   >
                     Mínimo (₡)
                   </label>
@@ -924,13 +1046,13 @@ export function AdminPage() {
                     required
                     value={budgetMin}
                     onChange={(e) => setBudgetMin(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    className="input-festive mt-1 py-2.5"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="budget-max"
-                    className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                    className="block text-xs font-semibold text-stone-600 dark:text-slate-400"
                   >
                     Máximo (₡)
                   </label>
@@ -942,20 +1064,16 @@ export function AdminPage() {
                     required
                     value={budgetMax}
                     onChange={(e) => setBudgetMax(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    className="input-festive mt-1 py-2.5"
                   />
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={savingSettings}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-rose-600 dark:hover:bg-rose-700"
-              >
+              <button type="submit" disabled={savingSettings} className="btn-secondary">
                 {savingSettings ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Check className="h-3.5 w-3.5" />
+                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 )}
                 Guardar presupuesto
               </button>
@@ -963,35 +1081,42 @@ export function AdminPage() {
           </section>
 
           {/* PANEL 4: Sorteo */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+          <section
+            style={{ animationDelay: '240ms' }}
+            className="gift-card gift-card-hover animate-fade-up relative overflow-hidden p-5 sm:p-6"
+          >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
-                <Shuffle className="h-5 w-5 text-rose-600 dark:text-rose-400" />
-                4. Sorteo
-              </h2>
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-600 text-white shadow-sm">
+                  <Shuffle className="h-4 w-4" />
+                </span>
+                <h2 className="font-display text-lg font-bold text-stone-900 dark:text-white">
+                  4. Sorteo a ciegas
+                </h2>
+              </div>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
                   hasDraw
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
                 }`}
               >
+                <Sparkles className="h-3 w-3" />
                 {hasDraw ? 'Sorteo activo' : 'Pendiente'}
               </span>
             </div>
 
-            <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-300">
-              <div className="flex items-start gap-2">
+            <div className="mt-4 rounded-2xl border border-stone-200/80 bg-stone-50/90 p-4 text-xs leading-relaxed text-stone-600 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-300">
+              <div className="flex items-start gap-2.5">
                 <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
                 <p>
-                  <strong>100 % secreto:</strong> el sorteo se guarda de forma privada y nunca se
-                  muestra en este panel. Solo cada participante conoce su resultado desde su enlace
-                  personal.
+                  <strong>Garantía sin spoilers:</strong> las parejas de regalo se calculan en el
+                  servidor respetando todas las exclusiones y jamás viajan a este panel.
                 </p>
               </div>
               {hasDraw && state?.settings.drawnAt && (
-                <p className="mt-2 font-medium text-emerald-700 dark:text-emerald-400">
-                  Último sorteo realizado: {formatDateTimeEs(state.settings.drawnAt)}
+                <p className="mt-2.5 border-t border-stone-200/80 pt-2 font-semibold text-emerald-700 dark:border-slate-700 dark:text-emerald-400">
+                  ✓ Último sorteo: {formatDateTimeEs(state.settings.drawnAt)}
                 </p>
               )}
             </div>
@@ -1000,72 +1125,101 @@ export function AdminPage() {
               type="button"
               onClick={handleDrawClick}
               disabled={runningDraw || participants.length < 2}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-rose-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-rose-600/20 transition hover:bg-rose-700 disabled:opacity-50"
+              className="btn-festive mt-5 w-full py-4 text-base"
             >
               {runningDraw ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Ejecutando sorteo...
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  Barajando sobres secretos...
                 </>
               ) : (
                 <>
-                  <Shuffle className="h-4 w-4" />
-                  {hasDraw ? 'Volver a sortear' : 'Realizar sorteo'}
+                  <Shuffle className="h-5 w-5" />
+                  {hasDraw ? 'Volver a realizar sorteo' : '¡Realizar sorteo ahora!'}
                 </>
               )}
             </button>
           </section>
         </div>
 
-        {/* Enlaces personales */}
-        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Sobres personales */}
+        <section
+          style={{ animationDelay: '300ms' }}
+          className="gift-card animate-fade-up p-5 sm:p-7"
+        >
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+              <h2 className="flex items-center gap-2 font-display text-xl font-bold text-stone-900 dark:text-white">
                 <Link2 className="h-5 w-5 text-rose-600 dark:text-rose-400" />
-                Enlaces personales
+                Sobres personales ({participants.length})
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Comparte cada enlace únicamente con su dueño. Puedes enviarlos antes o después del
-                sorteo.
+              <p className="mt-0.5 text-xs text-stone-500 dark:text-slate-400">
+                Envía cada enlace únicamente a su dueño por WhatsApp o cópialo en un toque.
               </p>
             </div>
+
+            {participants.length > 4 && (
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                <input
+                  type="search"
+                  value={linkSearch}
+                  onChange={(e) => setLinkSearch(e.target.value)}
+                  placeholder="Buscar participante..."
+                  aria-label="Buscar participante"
+                  className="input-festive py-2 pl-9 pr-3 text-xs"
+                />
+              </div>
+            )}
           </div>
 
           {participants.length === 0 ? (
-            <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
-              Agrega participantes para generar sus enlaces personales.
+            <p className="mt-5 text-sm text-stone-500 dark:text-slate-400">
+              Agrega participantes arriba para generar sus sobres personales.
+            </p>
+          ) : filteredLinks.length === 0 ? (
+            <p className="mt-5 text-sm text-stone-500 dark:text-slate-400">
+              No hay participantes que coincidan con “{linkSearch}”.
             </p>
           ) : (
-            <ul className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
-              {participants.map((p) => {
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {filteredLinks.map((p) => {
                 const isCopied = copiedId === p.id;
                 return (
-                  <li
+                  <div
                     key={p.id}
-                    className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    className="group flex flex-col justify-between gap-3 rounded-2xl border border-stone-200/90 bg-stone-50/70 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-200 hover:bg-white hover:shadow-md dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-slate-700 dark:hover:bg-slate-800"
                   >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-slate-900 dark:text-slate-100">{p.name}</p>
-                      <p className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">
-                        {p.link}
-                      </p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br font-display text-sm font-bold text-white shadow-sm ${getAvatarGradient(p.name)}`}
+                      >
+                        {getInitials(p.name)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-bold text-stone-900 dark:text-white">
+                          {p.name}
+                        </p>
+                        <p className="truncate font-mono text-[11px] text-stone-400 dark:text-slate-400">
+                          {p.link}
+                        </p>
+                      </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="flex items-center gap-2 border-t border-dashed border-stone-200/80 pt-3 dark:border-slate-700/70">
                       <button
                         type="button"
                         onClick={() => void handleCopyLink(p.id, p.link)}
-                        className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition sm:flex-none ${
+                        className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition active:scale-95 ${
                           isCopied
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-700'
                         }`}
                       >
                         {isCopied ? (
                           <>
                             <Check className="h-3.5 w-3.5" />
-                            Copiado
+                            ¡Copiado!
                           </>
                         ) : (
                           <>
@@ -1079,16 +1233,16 @@ export function AdminPage() {
                         href={getWhatsAppUrl(p.name, p.link)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 sm:flex-none"
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-2 text-xs font-bold text-white shadow-sm shadow-emerald-600/20 transition hover:from-emerald-500 hover:to-teal-500 active:scale-95"
                       >
                         <MessageCircle className="h-3.5 w-3.5" />
                         WhatsApp
                       </a>
                     </div>
-                  </li>
+                  </div>
                 );
               })}
-            </ul>
+            </div>
           )}
         </section>
       </main>

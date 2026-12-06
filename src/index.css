@@ -12,6 +12,77 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    @apply outline-none ring-2 ring-rose-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-900;
+    @apply outline-none ring-2 ring-rose-500/80 ring-offset-2 ring-offset-[#FCF9F4] dark:ring-offset-[#090D16];
+  }
+}
+
+@layer components {
+  /* Superficie tipo tarjeta editorial con borde cálido y cristal sutil */
+  .gift-card {
+    @apply relative rounded-[1.75rem] border border-stone-200/90 bg-white/90 shadow-[0_12px_40px_-16px_rgba(28,25,23,0.09)] backdrop-blur-md transition-all duration-300 dark:border-white/10 dark:bg-slate-900/75 dark:shadow-[0_18px_50px_-20px_rgba(0,0,0,0.65)];
+  }
+
+  .gift-card-hover {
+    @apply hover:-translate-y-0.5 hover:border-rose-200/90 hover:shadow-[0_20px_45px_-18px_rgba(190,18,60,0.14)] dark:hover:border-rose-500/30 dark:hover:shadow-[0_20px_50px_-18px_rgba(244,63,94,0.18)];
+  }
+
+  /* Botón primario con barrido de brillo */
+  .btn-festive {
+    @apply relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-2xl bg-gradient-to-r from-rose-600 via-rose-600 to-pink-600 px-6 py-3.5 text-sm font-bold text-white shadow-[0_10px_25px_-6px_rgba(225,29,72,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:from-rose-500 hover:to-pink-500 hover:shadow-[0_14px_30px_-6px_rgba(225,29,72,0.55)] active:translate-y-0 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .btn-festive::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.28),
+      transparent
+    );
+    transform: translateX(-140%) skewX(-18deg);
+    animation: shimmer 3.6s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-xs font-bold text-stone-800 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-stone-300 hover:bg-stone-50 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 dark:border-slate-700/80 dark:bg-slate-800/90 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700/90;
+  }
+
+  .input-festive {
+    @apply w-full rounded-2xl border border-stone-300/90 bg-stone-50/70 px-4 py-3 text-sm text-stone-900 placeholder:text-stone-400 transition-all duration-200 focus:border-rose-500 focus:bg-white focus:shadow-[0_0_0_4px_rgba(244,63,94,0.1)] dark:border-slate-700/90 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-rose-400 dark:focus:bg-slate-900;
+  }
+}
+
+/* Textura sutil de puntos sobre el fondo */
+.bg-festive-dots {
+  background-image: radial-gradient(rgba(190, 18, 60, 0.075) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.dark .bg-festive-dots {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Sello de cera dorado / carmesí */
+.wax-seal {
+  background: radial-gradient(circle at 32% 28%, #fbbf24 0%, #d97706 58%, #92400e 100%);
+  box-shadow:
+    0 8px 20px -4px rgba(180, 83, 9, 0.55),
+    inset 0 2px 4px rgba(255, 255, 255, 0.45),
+    inset 0 -3px 6px rgba(120, 53, 15, 0.55);
+}
+
+/* Respeto por accesibilidad de movimiento reducido */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

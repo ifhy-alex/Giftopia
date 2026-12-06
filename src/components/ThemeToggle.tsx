@@ -32,9 +32,18 @@ export function ThemeToggle() {
       onClick={() => setDark((prev) => !prev)}
       aria-label={dark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
       title={dark ? 'Modo claro' : 'Modo oscuro'}
-      className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+      className="group relative inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl border border-stone-200/90 bg-white/90 text-stone-700 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-amber-300 hover:text-amber-600 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800/90 dark:text-amber-300 dark:hover:border-amber-500/50"
     >
-      {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+      <Sun
+        className={`h-5 w-5 transition-all duration-300 ${
+          dark ? 'rotate-0 scale-100 opacity-100' : 'rotate-90 scale-0 opacity-0'
+        } absolute`}
+      />
+      <Moon
+        className={`h-5 w-5 transition-all duration-300 ${
+          dark ? '-rotate-90 scale-0 opacity-0' : 'rotate-0 scale-100 opacity-100'
+        } absolute`}
+      />
     </button>
   );
 }
