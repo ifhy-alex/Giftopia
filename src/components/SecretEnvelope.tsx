@@ -11,7 +11,7 @@ interface SecretEnvelopeProps {
 
 /**
  * Sobre ilustrado con solapa 3D. Al abrirse, la solapa gira hacia arriba y la carta
- * (children) se desliza hacia afuera.
+ * (children) emerge desde el interior del bolsillo sin cortes ni bordes superpuestos.
  */
 export function SecretEnvelope({
   open,
@@ -33,7 +33,7 @@ export function SecretEnvelope({
   return (
     <div
       data-open={open ? 'true' : 'false'}
-      className={`env-wrap mx-auto w-full max-w-[22rem] ${open ? 'pt-40' : 'pt-0'}`}
+      className={`env-wrap mx-auto w-full max-w-[22rem] ${open ? 'pt-36' : 'pt-0'}`}
     >
       <div
         role={interactive ? 'button' : undefined}
@@ -41,13 +41,13 @@ export function SecretEnvelope({
         aria-label={interactive ? 'Abrir sobre secreto' : undefined}
         onClick={interactive ? onOpen : undefined}
         onKeyDown={handleKey}
-        className={`relative aspect-[400/260] w-full drop-shadow-[6px_6px_0_rgb(var(--c-ink))] transition-transform duration-200 ${
+        className={`relative aspect-[400/260] w-full drop-shadow-[6px_6px_0_#1B1A17] transition-transform duration-200 dark:drop-shadow-[6px_6px_0_rgba(0,0,0,0.75)] ${
           interactive ? 'cursor-pointer hover:-translate-y-1 hover:-rotate-1' : ''
         }`}
       >
-        {/* Fondo del sobre (interior) */}
+        {/* 1. Interior trasero del sobre (detrás de la carta, z-0) */}
         <svg
-          className="absolute inset-0 h-full w-full"
+          className="absolute inset-0 z-0 h-full w-full"
           viewBox="0 0 400 260"
           fill="none"
           aria-hidden="true"
@@ -59,22 +59,19 @@ export function SecretEnvelope({
             height="256"
             rx="14"
             strokeWidth="4"
-            className="fill-[#E8A800] stroke-ink"
+            className="fill-[#D99B00] stroke-coal"
           />
         </svg>
 
-        {/* Carta */}
-        <div
-          className="env-letter absolute left-[8%] right-[8%] top-[12%] h-[80%]"
-          aria-hidden={!open}
-        >
-          <div className="relative h-full rounded-md border-2 border-ink bg-card px-3 pt-4 text-ink">
+        {/* 2. Carta (z-10: detrás del bolsillo frontal, delante del interior trasero) */}
+        <div className="env-letter absolute left-[8%] right-[8%] top-[10%]" aria-hidden={!open}>
+          <div className="relative h-full rounded-xl border-2 border-coal bg-card px-4 pt-5 text-ink dark:border-white/25">
             <span className="tape left-1/2 -ml-10 -top-3 -rotate-2" />
             {children}
           </div>
         </div>
 
-        {/* Frente (bolsillo) */}
+        {/* 3. Bolsillo frontal (z-20: SIN borde horizontal superior para no cruzar la carta) */}
         <svg
           className="pointer-events-none absolute inset-0 z-20 h-full w-full"
           viewBox="0 0 400 260"
@@ -87,22 +84,20 @@ export function SecretEnvelope({
             </clipPath>
           </defs>
           <g clipPath={`url(#${clipId})`} strokeWidth="4" strokeLinejoin="round">
-            <path d="M0 0 L200 168 L0 260 Z" className="fill-[#FFD54A] stroke-ink" />
-            <path d="M400 0 L200 168 L400 260 Z" className="fill-[#FFD54A] stroke-ink" />
-            <path d="M0 260 L200 168 L400 260 Z" className="fill-[#FFB800] stroke-ink" />
+            <path d="M0 0 L200 168 L0 260 Z" className="fill-[#FFD54A] stroke-coal" />
+            <path d="M400 0 L200 168 L400 260 Z" className="fill-[#FFD54A] stroke-coal" />
+            <path d="M0 260 L200 168 L400 260 Z" className="fill-[#FFB800] stroke-coal" />
           </g>
-          <rect
-            x="2"
-            y="2"
-            width="396"
-            height="256"
-            rx="14"
+          {/* Contorno exterior solo en laterales y base (nunca arriba) */}
+          <path
+            d="M 2 14 L 2 244 Q 2 258 16 258 L 384 258 Q 398 258 398 244 L 398 14"
             strokeWidth="4"
-            className="stroke-ink"
+            strokeLinecap="round"
+            className="stroke-coal"
           />
         </svg>
 
-        {/* Solapa */}
+        {/* 4. Solapa superior abatible */}
         <div className="env-flap pointer-events-none absolute inset-x-0 top-0 h-[66.2%]">
           <svg
             className="h-full w-full overflow-visible"
@@ -115,19 +110,19 @@ export function SecretEnvelope({
               d="M16 2 H384 Q398 2 398 16 L200 170 L2 16 Q2 2 16 2 Z"
               strokeWidth="4"
               strokeLinejoin="round"
-              className="stroke-ink"
+              className="stroke-coal"
             />
           </svg>
         </div>
 
-        {/* Sello */}
+        {/* 5. Sello central */}
         <div
           className={`absolute left-1/2 top-[64.6%] z-40 -translate-x-1/2 -translate-y-1/2 transition-all duration-300 ${
             open ? 'scale-0 opacity-0' : 'scale-100 opacity-100'
           }`}
         >
           <div
-            className={`flex h-14 w-14 items-center justify-center rounded-full border-2 border-ink bg-cobalt text-white shadow-brut-sm ${
+            className={`flex h-14 w-14 items-center justify-center rounded-full border-2 border-coal bg-cobalt text-white shadow-[2px_2px_0_0_#1B1A17] ${
               !open && !locked ? 'animate-heartbeat' : ''
             }`}
           >

@@ -168,8 +168,11 @@
 
   .env-letter {
     z-index: 10;
+    height: 82%;
     transform: translateY(0) rotate(0deg);
-    transition: transform 0.6s ease 0s;
+    transition:
+      transform 0.6s ease 0s,
+      height 0.6s ease 0s;
   }
 
   .env-wrap[data-open='true'] .env-flap {
@@ -185,8 +188,11 @@
   }
 
   .env-wrap[data-open='true'] .env-letter {
-    transform: translateY(-84%) rotate(-1.5deg);
-    transition: transform 0.95s cubic-bezier(0.3, 1.35, 0.5, 1) 0.45s;
+    height: 126%;
+    transform: translateY(-43%) rotate(-1.5deg);
+    transition:
+      transform 0.95s cubic-bezier(0.3, 1.35, 0.5, 1) 0.45s,
+      height 0.5s ease 0.35s;
   }
 }
 
