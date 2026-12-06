@@ -2,9 +2,12 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClaimService, createSupabaseClaimStore } from '../lib/claim-service.js';
 import { ImpossibleDrawError, runSecretSantaDraw } from '../lib/draw.js';
 import {
+  clearParticipantPrivateState,
+  encryptRecoveryCode,
   getEventMetadata,
   listParticipantIdsWithImages,
   saveEventMetadata,
+  updateParticipantPrivateState,
 } from '../lib/wish-storage.js';
 import {
   addExclusionsSchema,
@@ -205,8 +208,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
+    // Helper: verificar si el sorteo único ya fue realizado
+    const isDrawLocked = async (): Promise<boolean> => {
+      const { data: s } = await supabase
+        .from('settings')
+        .select('drawn_at')
+        .eq('id', 1)
+        .maybeSingle();
+      return Boolean(s?.drawn_at);
+    };
+
     // 3. POST / DELETE /api/admin/participants
     if (route === 'participants') {
+      if (await isDrawLocked()) {
+        res.status(409).json({
+          error:
+            'El sorteo oficial ya se realizó y está bloqueado; no se pueden modificar participantes.',
+        });
+        return;
+      }
       if (req.method === 'POST') {
         const { names } = addParticipantsSchema.parse(getRequestBody(req));
 
@@ -352,6 +372,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     // 6. POST / DELETE /api/admin/exclusions
     if (route === 'exclusions') {
+      if (await isDrawLocked()) {
+        res.status(409).json({
+          error:
+            'El sorteo oficial ya se realizó y está bloqueado; no se pueden modificar exclusiones.',
+        });
+        return;
+      }
       if (req.method === 'POST') {
         const payload = addExclusionsSchema.parse(getRequestBody(req));
         const rows: Array<{ giver_id: string; receiver_id: string }> = [];
@@ -493,8 +520,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
-    // 8. POST /api/admin/draw
+    // 8. POST /api/admin/draw (SOLO SE EJECUTA UNA ÚNICA VEZ)
     if (route === 'draw' && req.method === 'POST') {
+      if (await isDrawLocked()) {
+        res.status(409).json({
+          error: 'El sorteo oficial ya fue realizado. Solo se permite ejecutarlo una única vez.',
+        });
+        return;
+      }
       const [participantsRes, exclusionsRes] = await Promise.all([
         supabase.from('participants').select('id'),
         supabase.from('exclusions').select('giver_id, receiver_id'),
@@ -553,6 +586,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       const pid = participantIdSchema.parse(paramParticipantId ?? body?.participantId);
       const service = createClaimService(createSupabaseClaimStore(supabase));
       await service.release(pid);
+      await clearParticipantPrivateState(supabase, pid).catch(() => {});
       res.status(200).json({ ok: true });
       return;
     }
@@ -563,6 +597,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       const pid = participantIdSchema.parse(paramParticipantId ?? body?.participantId);
       const service = createClaimService(createSupabaseClaimStore(supabase));
       const regenerated = await service.regenerateCode(pid);
+      await updateParticipantPrivateState(supabase, regenerated.participantId, {
+        encryptedCode: encryptRecoveryCode(regenerated.recoveryCode),
+      }).catch(() => {});
 
       res.status(200).json({
         ok: true,

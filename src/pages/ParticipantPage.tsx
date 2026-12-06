@@ -6,10 +6,15 @@ import {
   Camera,
   Check,
   Clock,
+  Copy,
+  Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   LogOut,
+  MessageCircle,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Trash2,
   Trees,
@@ -17,13 +22,12 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { api, ApiError } from '../api/client';
-import { ConfettiBurst } from '../components/ConfettiBurst';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CountdownBadge } from '../components/CountdownBadge';
+import { EpicRevealOverlay } from '../components/EpicRevealOverlay';
 import { LinkifiedText } from '../components/LinkifiedText';
 import { PageShell } from '../components/PageShell';
 import { SecretEnvelope } from '../components/SecretEnvelope';
-import { VerticalNameReel } from '../components/VerticalNameReel';
 import type { MeResponse, WishImage } from '../types';
 import { compressGiftImage } from '../utils/compress-image';
 import {
@@ -56,6 +60,8 @@ interface ParticipantViewProps {
   onSaveWish: () => void;
   saving: boolean;
   feedback: WishFeedback | null;
+  envelopeOpened: boolean;
+  onMarkEnvelopeOpened: () => void;
   uploadingImage?: boolean;
   deletingImageName?: string | null;
   onUploadImage?: (file: File) => void;
@@ -153,6 +159,8 @@ export function ParticipantView({
   onSaveWish,
   saving,
   feedback,
+  envelopeOpened,
+  onMarkEnvelopeOpened,
   uploadingImage = false,
   deletingImageName = null,
   onUploadImage,
@@ -164,9 +172,9 @@ export function ParticipantView({
   refreshing = false,
   onManualRefresh,
 }: ParticipantViewProps) {
-  const [revealed, setRevealed] = useState(false);
-  const [reelSettled, setReelSettled] = useState(false);
-  const [confetti, setConfetti] = useState(0);
+  const [showEpicReveal, setShowEpicReveal] = useState(false);
+  const [showCode, setShowCode] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -180,14 +188,13 @@ export function ParticipantView({
   const budget = formatBudgetRange(data.budgetMin, data.budgetMax, data.currency);
   const progress = Math.min(100, Math.round((wish.length / MAX_WISH_LENGTH) * 100));
 
-  const handleOpen = () => {
-    setReelSettled(false);
-    setRevealed(true);
+  const handleFirstTimeOpen = () => {
+    setShowEpicReveal(true);
+    onMarkEnvelopeOpened();
   };
 
-  const handleReelSettled = () => {
-    setReelSettled(true);
-    setConfetti((c) => c + 1);
+  const handleFinishEpicReveal = () => {
+    setShowEpicReveal(false);
   };
 
   const addIdea = (idea: string) => {
@@ -208,13 +215,40 @@ export function ParticipantView({
     }
   };
 
+  const copyMyCode = async () => {
+    if (!data.recoveryCode) return;
+    try {
+      await navigator.clipboard.writeText(data.recoveryCode);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const recoveryWhatsAppUrl = () => {
+    if (!data.recoveryCode) return '#';
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const link = `${origin}/r/${data.id}#${data.recoveryCode}`;
+    const msg = `🎄 Christmas Mystery — Mi código secreto de recuperación (${data.name}): ${data.recoveryCode}\nEnlace directo: ${link}`;
+    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  };
+
   const recipientHasAnyWish = Boolean(
     recipient && (recipient.wish || recipient.wishImages.length > 0),
   );
 
   return (
     <main className="mx-auto max-w-xl px-4 pb-24 pt-3">
-      <ConfettiBurst trigger={confetti} />
+      {/* Ceremonia épica de ruleta a pantalla completa al abrir por primera vez */}
+      {recipient && (
+        <EpicRevealOverlay
+          open={showEpicReveal}
+          winner={recipient.name}
+          candidates={data.possibleRecipients}
+          onFinish={handleFinishEpicReveal}
+        />
+      )}
 
       {/* Barra de sincronización en vivo */}
       {onManualRefresh && (
@@ -246,30 +280,23 @@ export function ParticipantView({
         <div className="mt-5 flex flex-wrap items-center gap-2.5">
           <CountdownBadge eventDate={data.eventDate} eventLabel={data.eventLabel} />
           <PriceTag text={budget} />
-          {recipientWishChanged && !revealed && (
-            <span className="animate-pop inline-flex items-center gap-1 rounded-full border-2 border-ink bg-mint px-3 py-1 font-mono text-[11px] font-bold uppercase text-coal shadow-brut-sm">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              ¡Tu amigo secreto actualizó su deseo!
-            </span>
-          )}
         </div>
       </section>
 
-      {/* Tarjeta "Tu amigo secreto" (sobre 3D interactivo) */}
+      {/* Tarjeta "Tu amigo secreto" (una vez abierto, permanece abierto siempre) */}
       <section className="mt-11" aria-label="Tu amigo secreto">
-        <SecretEnvelope open={revealed} locked={!recipient} onOpen={handleOpen}>
+        <SecretEnvelope
+          open={Boolean(recipient && envelopeOpened)}
+          locked={!recipient}
+          onOpen={handleFirstTimeOpen}
+        >
           <div className="flex h-full flex-col items-center text-center">
-            <p className="label text-ink/60">
-              {revealed && !reelSettled ? 'girando posibles...' : 'tu amigo secreto es'}
+            <p className="label text-ink/60">tu amigo secreto es</p>
+            <p className="mt-1 break-words font-display text-3xl font-extrabold leading-none tracking-tight sm:text-4xl">
+              {recipient && envelopeOpened ? recipient.name : '• • •'}
             </p>
-            <VerticalNameReel
-              winner={recipient?.name ?? '???'}
-              candidates={data.possibleRecipients}
-              active={revealed}
-              onSettled={handleReelSettled}
-            />
-            {reelSettled && (
-              <span className="mt-2 inline-block animate-stamp rounded-md border-[3px] border-tomato px-2 py-0.5 font-display text-xs font-extrabold uppercase tracking-widest text-tomato">
+            {recipient && envelopeOpened && (
+              <span className="mt-2 inline-block rounded-md border-[3px] border-tomato px-2 py-0.5 font-display text-xs font-extrabold uppercase tracking-widest text-tomato">
                 secreto
               </span>
             )}
@@ -284,13 +311,13 @@ export function ParticipantView({
               El sorteo aún no se ha realizado
             </h2>
             <p className="mt-2 text-sm font-medium text-ink/75">
-              Apenas el organizador ejecute el sorteo, esta página se actualizará sola cada 30
-              segundos. Mientras tanto, anota tu regalo deseado y sube fotos de referencia abajo.
+              Apenas el organizador ejecute el sorteo oficial, podrás abrir tu sobre aquí mismo.
+              Mientras tanto, anota abajo tu regalo deseado y sube fotos de referencia.
             </p>
           </div>
         )}
 
-        {recipient && revealed && reelSettled && (
+        {recipient && envelopeOpened && (
           <div className="animate-rise">
             <div
               onClick={onAcknowledgeRecipientWish}
@@ -314,7 +341,7 @@ export function ParticipantView({
                 <>
                   {recipient.wish && (
                     <LinkifiedText
-                      text={`“${recipient.wish}”`}
+                      text={recipient.wish}
                       className="mt-2 font-hand text-3xl font-bold leading-[1.12]"
                     />
                   )}
@@ -336,20 +363,17 @@ export function ParticipantView({
               )}
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
               <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-ink/65">
                 Presupuesto: {budget}
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  setRevealed(false);
-                  setReelSettled(false);
-                }}
-                className="btn btn-card btn-sm"
+                onClick={() => setShowEpicReveal(true)}
+                className="inline-flex items-center gap-1 font-mono text-[11px] font-bold uppercase text-tomato underline decoration-dashed underline-offset-4 transition hover:opacity-80"
               >
-                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                Cerrar el sobre
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                Repetir animación de ruleta
               </button>
             </div>
           </div>
@@ -369,8 +393,8 @@ export function ParticipantView({
           Mi regalo deseado
         </h2>
         <p className="mt-2 text-sm font-medium text-ink/70">
-          Escribe tus ideas, tallas o pega links de tiendas (se vuelven clicables solos). También
-          puedes subir hasta {MAX_IMAGES} fotos de referencia.
+          Escribe tus ideas, tallas o pega links de tiendas (se vuelven botones clicables solos).
+          También puedes subir hasta {MAX_IMAGES} fotos de referencia.
         </p>
 
         <div className="mt-4 flex flex-wrap gap-2">
@@ -416,7 +440,6 @@ export function ParticipantView({
             </span>
           </div>
 
-          {/* Galería de fotos de referencia */}
           {onUploadImage && (
             <div className="mt-5 rounded-2xl border-2 border-dashed border-ink/35 bg-paper/50 p-4 dark:bg-black/20">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -498,9 +521,86 @@ export function ParticipantView({
         </form>
       </section>
 
+      {/* Tarjeta con el código de recuperación siempre accesible en /yo */}
+      {data.recoveryCode && (
+        <section
+          aria-labelledby="my-code-heading"
+          className="card-brut mt-8 p-5 sm:p-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl border-2 border-ink bg-mustard text-coal">
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 id="my-code-heading" className="font-display text-lg font-extrabold leading-tight">
+                  Tu código de recuperación
+                </h2>
+                <p className="text-xs font-medium text-ink/65">
+                  Úsalo si entras desde otro celular o computadora.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowCode((s) => !s)}
+              className="btn btn-card btn-sm"
+            >
+              {showCode ? (
+                <>
+                  <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  Ocultar
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  Mostrar código
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-dashed border-ink/35 bg-paper/60 px-4 py-3 dark:bg-black/20">
+            <span className="font-mono text-2xl font-bold tracking-[0.28em]">
+              {showCode ? data.recoveryCode : '••••••'}
+            </span>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void copyMyCode()}
+                className={`btn btn-sm ${copiedCode ? 'btn-mint' : 'btn-card'}`}
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    ¡Copiado!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    Copiar
+                  </>
+                )}
+              </button>
+              <a
+                href={recoveryWhatsAppUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm btn-mustard"
+              >
+                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                Guardar en WhatsApp
+              </a>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Opción discreta para teléfonos compartidos en casa */}
       {onSwitchDeviceUser && (
-        <div className="mt-10 text-center">
+        <div className="mt-8 text-center">
           <button
             type="button"
             onClick={onSwitchDeviceUser}
@@ -553,6 +653,7 @@ export function ParticipantPage() {
   const [wishDirty, setWishDirty] = useState(false);
   const [feedback, setFeedback] = useState<WishFeedback | null>(null);
   const [recipientWishChanged, setRecipientWishChanged] = useState(false);
+  const [localOpened, setLocalOpened] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [deletingImageName, setDeletingImageName] = useState<string | null>(null);
   const [confirmSwitchOpen, setConfirmSwitchOpen] = useState(false);
@@ -582,9 +683,17 @@ export function ParticipantPage() {
     if (meQuery.data && !wishDirty) {
       setWishDraft(meQuery.data.wish);
     }
+    if (meQuery.data?.id && meQuery.data.drawn) {
+      try {
+        if (localStorage.getItem(`cm-opened-${meQuery.data.id}`) === '1') {
+          setLocalOpened(true);
+        }
+      } catch {
+        // ignore
+      }
+    }
   }, [meQuery.data, wishDirty]);
 
-  // Detectar si el deseo o las fotos del amigo secreto cambiaron desde la última consulta
   useEffect(() => {
     const me = meQuery.data;
     if (!me?.recipient) {
@@ -605,7 +714,7 @@ export function ParticipantPage() {
         }
         localStorage.setItem(storageKey, currentSignature);
       } catch {
-        // ignore storage errors
+        // ignore
       }
       prevRecipientSignature.current = currentSignature;
       return;
@@ -617,10 +726,25 @@ export function ParticipantPage() {
       try {
         localStorage.setItem(storageKey, currentSignature);
       } catch {
-        // ignore storage errors
+        // ignore
       }
     }
   }, [meQuery.data]);
+
+  const handleMarkEnvelopeOpened = () => {
+    setLocalOpened(true);
+    if (meQuery.data?.id) {
+      try {
+        localStorage.setItem(`cm-opened-${meQuery.data.id}`, '1');
+      } catch {
+        // ignore
+      }
+    }
+    void api
+      .markEnvelopeOpened()
+      .then(() => queryClient.invalidateQueries({ queryKey: ['me'] }))
+      .catch(() => {});
+  };
 
   const wishMutation = useMutation({
     mutationFn: (newWish: string) => api.updateMyWish(newWish),
@@ -764,6 +888,8 @@ export function ParticipantPage() {
           onSaveWish={() => wishMutation.mutate(wishDraft)}
           saving={wishMutation.isPending}
           feedback={feedback}
+          envelopeOpened={Boolean(meQuery.data.envelopeOpened || localOpened)}
+          onMarkEnvelopeOpened={handleMarkEnvelopeOpened}
           uploadingImage={uploadingImage}
           deletingImageName={deletingImageName}
           onUploadImage={(file) => void handleUploadImage(file)}
@@ -780,7 +906,7 @@ export function ParticipantPage() {
       <ConfirmDialog
         open={confirmSwitchOpen}
         title="¿Cambiar de persona en este celular?"
-        description="Asegúrate de tener guardado tu código secreto de 6 letras para poder volver a entrar después. (Tu nombre seguirá protegido con candado)."
+        description="Asegúrate de tener guardado tu código secreto de 6 letras (lo tienes justo arriba en esta misma página) para volver a entrar después."
         confirmLabel="Sí, cambiar de persona"
         onConfirm={() => void handleSwitchUserConfirm()}
         onCancel={() => setConfirmSwitchOpen(false)}

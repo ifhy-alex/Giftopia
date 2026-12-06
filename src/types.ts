@@ -52,6 +52,8 @@ export interface WishImage {
 export interface MeResponse {
   id: string;
   name: string;
+  recoveryCode?: string | null;
+  envelopeOpened?: boolean;
   wish: string;
   wishImages: WishImage[];
   wishUpdatedAt: string | null;

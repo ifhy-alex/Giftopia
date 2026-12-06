@@ -62,6 +62,12 @@ export const api = {
     return requestJson<MeResponse>('/api/me', { method: 'GET' });
   },
 
+  markEnvelopeOpened() {
+    return requestJson<{ ok: boolean; envelopeOpened: boolean }>('/api/me', {
+      method: 'POST',
+    });
+  },
+
   logoutMe() {
     return requestJson<{ ok: boolean }>('/api/me', { method: 'DELETE' });
   },

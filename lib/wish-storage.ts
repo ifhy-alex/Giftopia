@@ -248,6 +248,79 @@ export interface EventMetadata {
   eventLabel: string;
 }
 
+function getAesKey(): Buffer {
+  const secret = process.env.JWT_SECRET ?? 'fallback-dev-secret-at-least-32-chars';
+  return crypto.createHash('sha256').update(secret, 'utf8').digest();
+}
+
+export function encryptRecoveryCode(code: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getAesKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(code, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('base64url')}.${tag.toString('base64url')}.${encrypted.toString('base64url')}`;
+}
+
+export function decryptRecoveryCode(payload: string): string | null {
+  try {
+    const parts = payload.split('.');
+    if (parts.length !== 3) return null;
+    const iv = Buffer.from(parts[0]!, 'base64url');
+    const tag = Buffer.from(parts[1]!, 'base64url');
+    const data = Buffer.from(parts[2]!, 'base64url');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getAesKey(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+export interface ParticipantPrivateState {
+  encryptedCode?: string;
+  envelopeOpenedAt?: string | null;
+}
+
+export async function getParticipantPrivateState(
+  supabase: SupabaseClient,
+  participantId: string,
+): Promise<ParticipantPrivateState> {
+  await ensurePrivateBucket(supabase);
+  const { data, error } = await supabase.storage
+    .from(PRIVATE_BUCKET)
+    .download(`meta/pstate-${participantId}.json`);
+  if (error || !data) return {};
+  try {
+    return JSON.parse(await data.text()) as ParticipantPrivateState;
+  } catch {
+    return {};
+  }
+}
+
+export async function updateParticipantPrivateState(
+  supabase: SupabaseClient,
+  participantId: string,
+  patch: Partial<ParticipantPrivateState>,
+): Promise<ParticipantPrivateState> {
+  await ensurePrivateBucket(supabase);
+  const current = await getParticipantPrivateState(supabase, participantId);
+  const next: ParticipantPrivateState = { ...current, ...patch };
+  const buf = Buffer.from(JSON.stringify(next), 'utf8');
+  await supabase.storage.from(PRIVATE_BUCKET).upload(`meta/pstate-${participantId}.json`, buf, {
+    contentType: 'application/json',
+    upsert: true,
+  });
+  return next;
+}
+
+export async function clearParticipantPrivateState(
+  supabase: SupabaseClient,
+  participantId: string,
+): Promise<void> {
+  await ensurePrivateBucket(supabase);
+  await supabase.storage.from(PRIVATE_BUCKET).remove([`meta/pstate-${participantId}.json`]);
+}
+
 const DEFAULT_EVENT: EventMetadata = {
   eventDate: '2026-12-24',
   eventLabel: 'Intercambio de Navidad',

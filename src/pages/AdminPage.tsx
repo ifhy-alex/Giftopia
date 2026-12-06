@@ -613,17 +613,14 @@ export function AdminPage() {
   };
 
   const handleDrawClick = () => {
-    if (state?.hasDraw) {
-      setConfirmState({
-        title: '¿Sortear otra vez?',
-        description:
-          'Esto reemplazará las asignaciones actuales por un nuevo sorteo aleatorio para toda la familia.',
-        confirmLabel: 'Sí, volver a sortear',
-        action: executeDraw,
-      });
-    } else {
-      void executeDraw();
-    }
+    if (state?.hasDraw) return;
+    setConfirmState({
+      title: '¿Realizar el sorteo oficial?',
+      description:
+        'El sorteo oficial solo se realiza UNA única vez y después quedará bloqueado para que nadie cambie por accidente a quién le tocó quién. ¿Confirmas que todos los participantes y exclusiones están listos?',
+      confirmLabel: 'Sí, hacer el sorteo oficial',
+      action: executeDraw,
+    });
   };
 
   const handleReleaseClick = (participantId: string, name: string) => {
@@ -904,33 +901,39 @@ export function AdminPage() {
         <div className="grid items-start gap-6 lg:grid-cols-2">
           {/* 1. Participantes */}
           <Panel n="1" title="Participantes" color="bg-mustard" count={participants.length}>
-            <form onSubmit={handleAddParticipants} className="space-y-3">
-              <div>
-                <label htmlFor="new-participants" className="label">
-                  Agregar nombres (coma o salto de línea)
-                </label>
-                <textarea
-                  id="new-participants"
-                  rows={2}
-                  value={newNames}
-                  onChange={(e) => setNewNames(e.target.value)}
-                  placeholder={'Laura, Carlos\nSofía'}
-                  className="field mt-1.5 resize-none"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={addingParticipants || !newNames.trim()}
-                className="btn btn-card btn-sm"
-              >
-                {addingParticipants ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                Agregar a la familia
-              </button>
-            </form>
+            {hasDraw ? (
+              <p className="rounded-xl border-2 border-dashed border-ink/35 bg-paper/60 px-3.5 py-2.5 text-xs font-bold text-ink/75 dark:bg-black/20">
+                🔒 Lista bloqueada porque el sorteo oficial ya fue realizado.
+              </p>
+            ) : (
+              <form onSubmit={handleAddParticipants} className="space-y-3">
+                <div>
+                  <label htmlFor="new-participants" className="label">
+                    Agregar nombres (coma o salto de línea)
+                  </label>
+                  <textarea
+                    id="new-participants"
+                    rows={2}
+                    value={newNames}
+                    onChange={(e) => setNewNames(e.target.value)}
+                    placeholder={'Laura, Carlos\nSofía'}
+                    className="field mt-1.5 resize-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={addingParticipants || !newNames.trim()}
+                  className="btn btn-card btn-sm"
+                >
+                  {addingParticipants ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Agregar a la familia
+                </button>
+              </form>
+            )}
 
             <div className="mt-5">
               {participants.length === 0 ? (
@@ -938,21 +941,23 @@ export function AdminPage() {
               ) : (
                 <ul className="flex flex-wrap gap-2">
                   {participants.map((p) => (
-                    <li key={p.id} className="chip gap-2 py-1 pl-1.5 pr-1.5">
+                    <li key={p.id} className="chip gap-2 py-1 pl-1.5 pr-2.5">
                       <span
                         className={`flex h-6 w-6 items-center justify-center rounded-full border-2 border-ink font-display text-[10px] font-extrabold ${avatarClass(p.name)}`}
                       >
                         {initials(p.name)}
                       </span>
                       {p.name}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteParticipant(p.id, p.name)}
-                        aria-label={`Eliminar a ${p.name}`}
-                        className="flex h-5 w-5 items-center justify-center rounded-full text-ink/50 transition hover:bg-tomato hover:text-white"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                      {!hasDraw && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteParticipant(p.id, p.name)}
+                          aria-label={`Eliminar a ${p.name}`}
+                          className="-mr-1 flex h-5 w-5 items-center justify-center rounded-full text-ink/50 transition hover:bg-tomato hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -1174,137 +1179,145 @@ export function AdminPage() {
             count={displayExclusions.length}
             delay={90}
           >
-            <div className="inline-flex rounded-xl border-2 border-ink bg-card p-1">
-              {(
-                [
-                  ['pair', 'Pareja A / B'],
-                  ['group', 'Grupo'],
-                ] as const
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setExclusionMode(mode)}
-                  aria-pressed={exclusionMode === mode}
-                  className={`rounded-lg px-3.5 py-1.5 font-display text-xs font-extrabold uppercase tracking-wide transition-colors ${
-                    exclusionMode === mode ? 'bg-mustard text-coal' : 'text-ink/60 hover:text-ink'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {exclusionMode === 'pair' ? (
-              <form onSubmit={handleAddPairExclusion} className="mt-4 space-y-3">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="ex-giver" className="label">
-                      Persona A
-                    </label>
-                    <select
-                      id="ex-giver"
-                      value={giverId}
-                      onChange={(e) => setGiverId(e.target.value)}
-                      className="field mt-1.5"
-                    >
-                      <option value="">Elegir...</option>
-                      {participants.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="ex-receiver" className="label">
-                      Persona B
-                    </label>
-                    <select
-                      id="ex-receiver"
-                      value={receiverId}
-                      onChange={(e) => setReceiverId(e.target.value)}
-                      className="field mt-1.5"
-                    >
-                      <option value="">Elegir...</option>
-                      {participants
-                        .filter((p) => p.id !== giverId)
-                        .map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                </div>
-
-                <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold">
-                  <input
-                    type="checkbox"
-                    checked={bidirectional}
-                    onChange={(e) => setBidirectional(e.target.checked)}
-                    className="h-5 w-5 rounded border-2 border-ink accent-tomato"
-                  />
-                  En ambos sentidos
-                </label>
-
-                <button
-                  type="submit"
-                  disabled={savingExclusion || !giverId || !receiverId || giverId === receiverId}
-                  className="btn btn-card btn-sm"
-                >
-                  {savingExclusion ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  Agregar exclusión
-                </button>
-              </form>
+            {hasDraw ? (
+              <p className="rounded-xl border-2 border-dashed border-ink/35 bg-paper/60 px-3.5 py-2.5 text-xs font-bold text-ink/75 dark:bg-black/20">
+                🔒 Exclusiones bloqueadas porque el sorteo oficial ya fue realizado.
+              </p>
             ) : (
-              <form onSubmit={handleAddGroupExclusion} className="mt-4 space-y-3">
-                <p className="text-sm font-medium text-ink/70">
-                  Toca a 2 o más personas que no pueden regalarse entre sí:
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {participants.map((p) => {
-                    const selected = groupSelectedIds.includes(p.id);
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => toggleGroupMember(p.id)}
-                        aria-pressed={selected}
-                        className={`chip text-xs transition-all active:scale-95 ${
-                          selected ? 'bg-tomato text-white' : 'hover:bg-mustard hover:text-coal'
-                        }`}
-                      >
-                        {selected && <Check className="h-3 w-3" aria-hidden="true" />}
-                        {p.name}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="submit"
-                    disabled={savingExclusion || groupSelectedIds.length < 2}
-                    className="btn btn-card btn-sm"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    Guardar grupo ({groupSelectedIds.length})
-                  </button>
-                  {groupSelectedIds.length > 0 && (
+              <>
+                <div className="inline-flex rounded-xl border-2 border-ink bg-card p-1">
+                  {(
+                    [
+                      ['pair', 'Pareja A / B'],
+                      ['group', 'Grupo'],
+                    ] as const
+                  ).map(([mode, label]) => (
                     <button
+                      key={mode}
                       type="button"
-                      onClick={() => setGroupSelectedIds([])}
-                      className="text-xs font-bold underline"
+                      onClick={() => setExclusionMode(mode)}
+                      aria-pressed={exclusionMode === mode}
+                      className={`rounded-lg px-3.5 py-1.5 font-display text-xs font-extrabold uppercase tracking-wide transition-colors ${
+                        exclusionMode === mode ? 'bg-mustard text-coal' : 'text-ink/60 hover:text-ink'
+                      }`}
                     >
-                      limpiar
+                      {label}
                     </button>
-                  )}
+                  ))}
                 </div>
-              </form>
+
+                {exclusionMode === 'pair' ? (
+                  <form onSubmit={handleAddPairExclusion} className="mt-4 space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="ex-giver" className="label">
+                          Persona A
+                        </label>
+                        <select
+                          id="ex-giver"
+                          value={giverId}
+                          onChange={(e) => setGiverId(e.target.value)}
+                          className="field mt-1.5"
+                        >
+                          <option value="">Elegir...</option>
+                          {participants.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="ex-receiver" className="label">
+                          Persona B
+                        </label>
+                        <select
+                          id="ex-receiver"
+                          value={receiverId}
+                          onChange={(e) => setReceiverId(e.target.value)}
+                          className="field mt-1.5"
+                        >
+                          <option value="">Elegir...</option>
+                          {participants
+                            .filter((p) => p.id !== giverId)
+                            .map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold">
+                      <input
+                        type="checkbox"
+                        checked={bidirectional}
+                        onChange={(e) => setBidirectional(e.target.checked)}
+                        className="h-5 w-5 rounded border-2 border-ink accent-tomato"
+                      />
+                      En ambos sentidos
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={savingExclusion || !giverId || !receiverId || giverId === receiverId}
+                      className="btn btn-card btn-sm"
+                    >
+                      {savingExclusion ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      Agregar exclusión
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleAddGroupExclusion} className="mt-4 space-y-3">
+                    <p className="text-sm font-medium text-ink/70">
+                      Toca a 2 o más personas que no pueden regalarse entre sí:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {participants.map((p) => {
+                        const selected = groupSelectedIds.includes(p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => toggleGroupMember(p.id)}
+                            aria-pressed={selected}
+                            className={`chip text-xs transition-all active:scale-95 ${
+                              selected ? 'bg-tomato text-white' : 'hover:bg-mustard hover:text-coal'
+                            }`}
+                          >
+                            {selected && <Check className="h-3 w-3" aria-hidden="true" />}
+                            {p.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="submit"
+                        disabled={savingExclusion || groupSelectedIds.length < 2}
+                        className="btn btn-card btn-sm"
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Guardar grupo ({groupSelectedIds.length})
+                      </button>
+                      {groupSelectedIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setGroupSelectedIds([])}
+                          className="text-xs font-bold underline"
+                        >
+                          limpiar
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                )}
+              </>
             )}
 
             <ul className="mt-5 max-h-52 space-y-1.5 overflow-y-auto pr-1">
@@ -1331,14 +1344,16 @@ export function AdminPage() {
                       )}
                       <span className="truncate">{item.receiverName}</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteExclusion(item)}
-                      aria-label={`Eliminar exclusión entre ${item.giverName} y ${item.receiverName}`}
-                      className="shrink-0 rounded-md p-1 text-ink/50 hover:bg-tomato hover:text-white"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                    {!hasDraw && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExclusion(item)}
+                        aria-label={`Eliminar exclusión entre ${item.giverName} y ${item.receiverName}`}
+                        className="shrink-0 rounded-md p-1 text-ink/50 hover:bg-tomato hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </li>
                 ))
               )}
@@ -1464,23 +1479,28 @@ export function AdminPage() {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={handleDrawClick}
-                disabled={runningDraw || participants.length < 2}
-                className="btn btn-tomato mt-5 w-full py-3.5 text-base"
-              >
-                {runningDraw ? (
-                  <>
-                    <ShuffleLoader />
-                    Barajando...
-                  </>
-                ) : hasDraw ? (
-                  'Volver a sortear'
-                ) : (
-                  '¡Realizar sorteo!'
-                )}
-              </button>
+              {hasDraw ? (
+                <div className="mt-5 flex items-center justify-center gap-2 rounded-xl border-2 border-ink bg-mint px-4 py-3.5 font-display text-sm font-extrabold uppercase tracking-wide text-coal">
+                  <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Sorteo único completado y protegido
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleDrawClick}
+                  disabled={runningDraw || participants.length < 2}
+                  className="btn btn-tomato mt-5 w-full py-3.5 text-base"
+                >
+                  {runningDraw ? (
+                    <>
+                      <ShuffleLoader />
+                      Barajando...
+                    </>
+                  ) : (
+                    '¡Realizar sorteo oficial (1 sola vez)!'
+                  )}
+                </button>
+              )}
             </Panel>
           </div>
         </div>
